@@ -1,0 +1,123 @@
+export const API_ENDPOINTS = {
+  AUTH: {
+    REGISTER: "/api/v1/customer/register",
+    LOGIN: "/api/v1/customer/login",
+    ADMIN_LOGIN: "/api/v1/admin/login",
+    LOGOUT: "/api/auth/logout/",
+    REFRESH: "/api/auth/token/refresh/",
+    FORGOT_PASSWORD: "/api/v1/customer/forgot-password",
+    RESET_PASSWORD: "/api/v1/customer/reset-password",
+    ME: "/api/v1/customer/profile",
+    UPDATE_PROFILE: "/api/v1/customer/update-profile",
+    UPLOAD_AVATAR: "/api/v1/customer/upload/avatar",
+    VERIFY_EMAIL: "/api/auth/verify-email/",
+    VERIFY_PHONE: "/api/v1/customer/verify-otp",
+    SEND_OTP: "/api/v1/customer/send-otp",
+  },
+  USERS: {
+    PROFILE: "/api/v1/customer/profile",
+    UPDATE_PROFILE: "/api/v1/customer/update-profile",
+    PROFILE_IMAGE: "/api/v1/customer/upload/avatar",
+    ADDRESSES: "/api/v1/users/addresses/",
+    ADDRESS_DETAIL: (id: string | number) => `/api/v1/users/addresses/${id}/`,
+  },
+  DRIVERS: {
+    LOGIN: "/api/v1/rider/login",
+    REGISTER: "/api/v1/rider/register",
+    SEND_OTP: "/api/v1/rider/send-otp",
+    DOCUMENTS: "/api/drivers/documents/",
+    DOCUMENT_DETAIL: (id: string | number) => `/api/v1/rider/documents/${id}`,
+    PROFILE: "/api/drivers/profile/",
+    AVAILABILITY: "/api/drivers/availability/",
+    EARNINGS: "/api/drivers/earnings/",
+    BOOKINGS: "/api/drivers/bookings/",
+    RIDE_REQUESTS: "/api/v1/rider/rides/requests",
+    RIDE_ACTIVE: "/api/v1/rider/rides/active",
+    RIDE_ACCEPT: (id: string | number) => `/api/v1/rider/rides/${id}/accept`,
+    RIDE_REJECT: (id: string | number) => `/api/v1/rider/rides/${id}/reject`,
+    LOCATION: "/api/v1/drivers/location/",
+    NEARBY: "/api/v1/drivers/nearby/",
+    ADMIN_LIST: "/api/admin/drivers/",
+    ADMIN_DETAIL: (id: string | number) => `/api/v1/admin/riders/${id}`,
+    ADMIN_DOCUMENTS: "/api/v1/admin/documents",
+    ADMIN_VERIFY: (id: string | number) => `/api/admin/drivers/${id}/verify/`,
+  },
+  VEHICLES: {
+    LIST: "/api/vehicles/",
+    DETAIL: (id: string | number) => `/api/vehicles/${id}/`,
+    RIDER_DETAIL: (id: string | number) => `/api/v1/rider/vehicles/${id}`,
+    RIDER_AVAILABILITY: (id: string | number) => `/api/v1/rider/vehicles/${id}/availability`,
+    UPLOAD_IMAGE: (id: string | number) => `/api/v1/rider/vehicles/${id}/image`,
+    CATEGORIES: "/api/vehicles/categories/",
+    ADMIN_CATEGORIES: "/api/v1/admin/vehicle-categories",
+  },
+  LOCATIONS: {
+    AUTOCOMPLETE: "/api/v1/locations/autocomplete/",
+    GEOCODE: "/api/v1/locations/geocode/",
+    REVERSE_GEOCODE: "/api/v1/locations/reverse-geocode/",
+    ROUTE_CALCULATE: "/api/v1/routes/calculate/",
+    ROUTE_ALTERNATIVES: "/api/v1/routes/alternatives/",
+  },
+  BOOKINGS: {
+    ESTIMATE: "/api/bookings/estimate/",
+    LIST: "/api/bookings/",
+    DETAIL: (id: string | number) => `/api/bookings/${id}/`,
+    CANCEL: (id: string | number) => `/api/bookings/${id}/cancel/`,
+    ACCEPT: (id: string | number) => `/api/bookings/${id}/accept/`,
+    REJECT: (id: string | number) => `/api/bookings/${id}/reject/`,
+    STATUS: (id: string | number) => `/api/bookings/${id}/status/`,
+    TRACK: (id: string | number) => `/api/bookings/${id}/track/`,
+  },
+  PAYMENTS: {
+    CREATE_ORDER: "/api/payments/create-order/",
+    VERIFY: "/api/payments/verify/",
+    HISTORY: "/api/payments/history/",
+    REFUND: "/api/payments/refund/",
+  },
+  // Module H endpoints: confirm exact paths with backend team if different
+  MODULES_H: {
+    NOTIFICATIONS: "/api/notifications/",
+    NOTIFICATION_READ: (id: string) => `/api/notifications/${id}/read/`,
+    NOTIFICATIONS_READ_ALL: "/api/notifications/read-all/",
+    REVIEWS: "/api/reviews/",
+    COUPONS: "/api/coupons/",
+    COUPON_DETAIL: (id: string) => `/api/coupons/${id}/`,
+    SUPPORT: "/api/support/tickets/",
+    ADMIN_DASHBOARD: "/api/admin/dashboard/",
+    ADMIN_CUSTOMERS: "/api/admin/customers/",
+    ADMIN_CUSTOMER_DETAIL: (id: string | number) => `/api/v1/admin/customers/${id}`,
+    ADMIN_PING: "/api/v1/admin/ping",
+    ADMIN_BOOKINGS: "/api/admin/bookings/",
+    ADMIN_REPORTS: "/api/admin/reports/",
+    ADMIN_SETTINGS: "/api/admin/settings/",
+  },
+} as const;
+
+export const BOOKING_STATUS_LABELS: Record<string, string> = {
+  pending: "Pending",
+  searching: "Finding Driver",
+  accepted: "Driver Accepted",
+  driver_assigned: "Driver Assigned",
+  arrived: "Driver Arrived",
+  in_progress: "On Trip",
+  completed: "Completed",
+  cancelled: "Cancelled",
+};
+
+export const ROLE_HOME_ROUTES = {
+  customer: "/customer/book-ride",
+  rider: "/rider/dashboard",
+  admin: "/admin/dashboard",
+} as const;
+
+export const ROLE_TO_API_ID = {
+  customer: 1,
+  rider: 2,
+  admin: 0,
+} as const;
+
+export const API_ID_TO_ROLE: Record<number, "customer" | "rider" | "admin"> = {
+  0: "admin",
+  1: "customer",
+  2: "rider",
+};

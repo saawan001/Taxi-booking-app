@@ -1,0 +1,19 @@
+# Dependencies & virtual environments
+node_modules/
+.venv/
+venv/
+
+# Build & cache outputs
+dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.tsbuildinfo
+
+# Environment secrets
+.env
+.env.local
+.env.*.local
+
+# Uploaded runtime files
+uploads/
