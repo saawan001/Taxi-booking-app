@@ -47,7 +47,7 @@ jobs:
         working-directory: rydr-mobile/android
         env:
           EXPO_PUBLIC_API_BASE_URL: https://taxi-booking-app-g3cb.onrender.com
-        run: ./gradlew assembleRelease
+        run: ./gradlew assembleRelease -Pandroid.enableMinifyInReleaseBuilds=false
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
