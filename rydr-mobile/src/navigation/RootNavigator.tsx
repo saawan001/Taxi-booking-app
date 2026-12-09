@@ -173,6 +173,9 @@ export function RootNavigator() {
       const unsubCancelled = mobileSocket.on("booking_cancelled", () => {
         void playNotificationTone("status_update");
       });
+      const unsubShared = mobileSocket.on("shared_ride_updated", () => {
+        void playNotificationTone("status_update");
+      });
       const unsubNotif = mobileSocket.on<{ notification?: { notification_type?: string } }>(
         "notification",
         (data) => {
@@ -190,6 +193,7 @@ export function RootNavigator() {
         unsubNewReq();
         unsubStatus();
         unsubCancelled();
+        unsubShared();
         unsubNotif();
       };
     } else {

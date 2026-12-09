@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,15 +15,16 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeRideMap } from "../../components/NativeRideMap";
+import { SharedPoolCard } from "../../components/SharedPoolCard";
 import { StatusBadge } from "../../components/StatusBadge";
 import { COLORS, RADIUS, SPACING } from "../../constants/theme";
 import { useKeyboardInset } from "../../hooks/useKeyboardInset";
 import { getApiErrorMessage } from "../../services/api";
 import { bookingApi, paymentApi, userApi } from "../../services/endpoints";
-import { playToneForBookingStatus } from "../../services/notificationSound";
+import { playNotificationTone, playToneForBookingStatus } from "../../services/notificationSound";
 import { subscribeBookingTracking } from "../../services/websocket";
 import { useAuthStore } from "../../store/authStore";
-import type { Booking, TrackingSnapshot } from "../../types";
+import type { Booking, SharedRideGroupSummary, TrackingSnapshot } from "../../types";
 
 interface RideTrackingScreenProps {
   bookingId: number;
@@ -38,6 +40,7 @@ export function RideTrackingScreen({ bookingId, onBack }: RideTrackingScreenProp
   const [comment, setComment] = useState("");
   const [rated, setRated] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -56,6 +59,7 @@ export function RideTrackingScreen({ bookingId, onBack }: RideTrackingScreenProp
       Alert.alert("Error", getApiErrorMessage(err));
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [bookingId]);
 
@@ -92,6 +96,21 @@ export function RideTrackingScreen({ bookingId, onBack }: RideTrackingScreenProp
           msg.event === "booking_cancelled" ? "cancelled" : statusData?.status ?? statusData?.booking?.status
         );
         void loadInitial();
+      } else if (msg.event === "shared_ride_updated") {
+        const group = (msg.data as { shared_group?: SharedRideGroupSummary })?.shared_group;
+        if (group) {
+          void playNotificationTone("status_update");
+          const myEntry = group.passengers.find((p) => p.booking_id === bookingId);
+          setBooking((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  shared_group: group,
+                  final_fare: myEntry ? myEntry.final_fare : prev.final_fare,
+                }
+              : prev
+          );
+        }
       }
     });
   }, [bookingId, accessToken, loadInitial]);
@@ -185,6 +204,16 @@ export function RideTrackingScreen({ bookingId, onBack }: RideTrackingScreenProp
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                void loadInitial();
+              }}
+              tintColor={COLORS.primary}
+            />
+          }
         >
           <View style={styles.headerRow}>
             <View>
@@ -222,6 +251,10 @@ export function RideTrackingScreen({ bookingId, onBack }: RideTrackingScreenProp
                 </TouchableOpacity>
               )}
             </View>
+          )}
+
+          {booking.shared_group && (
+            <SharedPoolCard group={booking.shared_group} highlightBookingId={booking.id} />
           )}
 
           {["searching", "pending", "accepted", "driver_assigned", "arrived"].includes(booking.status) && (

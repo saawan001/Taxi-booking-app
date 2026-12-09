@@ -5,6 +5,7 @@ import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingSpinner } from "@/components/common/LoadingSpinner";
 import { Modal } from "@/components/common/Modal";
+import { SharedPoolManifestCard } from "@/components/common/SharedPoolManifestCard";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { RideMap } from "@/components/maps/RideMap";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,7 @@ import { paymentService } from "@/services/payment.service";
 import { createBookingTrackingSocket } from "@/services/websocket";
 import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
-import type { Booking } from "@/types";
+import type { Booking, SharedRideGroupSummary } from "@/types";
 import { setStoredCustomerActiveBooking } from "@/utils/customerActiveBooking";
 import { isDemoSession } from "@/utils/demoAdapter";
 import { handleAppError } from "@/utils/errorHandler";
@@ -148,6 +149,25 @@ export function RideDetailPage() {
               setBooking((prev) => (prev ? { ...prev, ...updated } : (updated as Booking)));
             } else {
               void loadBooking();
+            }
+          } else if (msg.event === "shared_ride_updated") {
+            const group = (msg.data as { shared_group?: SharedRideGroupSummary })?.shared_group;
+            if (group) {
+              const myEntry = group.passengers.find((p) => String(p.booking_id) === String(id));
+              setBooking((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      shared_group: group,
+                      final_fare: myEntry ? myEntry.final_fare : prev.final_fare,
+                      estimated_fare: myEntry ? myEntry.final_fare : prev.estimated_fare,
+                    }
+                  : prev
+              );
+              toast.info(
+                "Shared pool updated",
+                `${group.passenger_count} rider(s) in pool · Your share: ₹${(myEntry?.final_fare ?? booking?.final_fare ?? 0).toFixed(0)}`
+              );
             }
           }
         })
@@ -440,6 +460,13 @@ export function RideDetailPage() {
                   </Button>
                 )}
               </div>
+            )}
+
+            {booking.shared_group && (
+              <SharedPoolManifestCard
+                group={booking.shared_group}
+                highlightBookingId={booking.id}
+              />
             )}
 
             <div className="flex flex-wrap gap-3 pt-2">

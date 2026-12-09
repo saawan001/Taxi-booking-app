@@ -72,6 +72,53 @@ export type BookingStatus =
   | "completed"
   | "cancelled";
 
+export interface SharedPassengerManifestItem {
+  booking_id: number;
+  customer_id: number;
+  passenger_name: string;
+  passenger_phone?: string | null;
+  pickup_address: string;
+  pickup_latitude: number;
+  pickup_longitude: number;
+  dropoff_address: string;
+  dropoff_latitude: number;
+  dropoff_longitude: number;
+  distance_km: number;
+  seats_booked: number;
+  original_solo_fare: number;
+  final_fare: number;
+  savings: number;
+  status: BookingStatus;
+  payment_status: string;
+}
+
+export interface SharedRideGroupSummary {
+  id: number;
+  driver_id?: number | null;
+  vehicle_category_id?: number | null;
+  max_seats: number;
+  seats_occupied: number;
+  split_mode: "equal" | "distance_proportional";
+  total_pool_fare: number;
+  status: string;
+  passenger_count: number;
+  passengers: SharedPassengerManifestItem[];
+}
+
+export interface SharedFarePreviewResponse {
+  solo_fare: number;
+  estimated_shared_fare: number;
+  estimated_pool_total: number;
+  estimated_savings: number;
+  savings_percent: number;
+  split_mode: "equal" | "distance_proportional";
+  assumed_riders: number;
+  distance_km: number;
+  matching_pool_found: boolean;
+  matching_group_id?: number | null;
+  current_pool_riders: number;
+}
+
 export interface Booking {
   id: number;
   customer_id: number;
@@ -93,6 +140,12 @@ export interface Booking {
   coupon_code?: string | null;
   status: BookingStatus;
   otp?: string | null;
+  is_shared?: boolean;
+  shared_group_id?: number | null;
+  fare_split_mode?: "equal" | "distance_proportional";
+  seats_booked?: number;
+  original_solo_fare?: number;
+  shared_group?: SharedRideGroupSummary | null;
   payment_status: string;
   preferred_payment_method?: string;
   is_scheduled?: boolean;

@@ -22,7 +22,7 @@ import { bookingApi, locationApi } from "../../services/endpoints";
 import { playNotificationTone } from "../../services/notificationSound";
 import { useAuthStore } from "../../store/authStore";
 import { useBookingStore } from "../../store/bookingStore";
-import type { PlaceSuggestion } from "../../types";
+import type { PlaceSuggestion, SharedFarePreviewResponse } from "../../types";
 import { AuthScreen } from "../auth/AuthScreen";
 
 interface PassengerBookScreenProps {
@@ -63,6 +63,10 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
   const [aiLoading, setAiLoading] = useState(false);
   const [aiSummary, setAiSummary] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [isShared, setIsShared] = useState(false);
+  const [splitMode, setSplitMode] = useState<"equal" | "distance_proportional">("equal");
+  const [seatsBooked, setSeatsBooked] = useState<number>(1);
+  const [sharedPreview, setSharedPreview] = useState<SharedFarePreviewResponse | null>(null);
 
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -80,6 +84,34 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
       scrollRef.current?.scrollTo({ y: Math.max(0, y - 10), animated: true });
     }, 120);
   };
+
+  useEffect(() => {
+    if (!isShared || !pickup || !dropoff || !selectedCategoryId) {
+      setSharedPreview(null);
+      return;
+    }
+    let cancelled = false;
+    bookingApi
+      .previewShared({
+        pickup_latitude: pickup.latitude,
+        pickup_longitude: pickup.longitude,
+        dropoff_latitude: dropoff.latitude,
+        dropoff_longitude: dropoff.longitude,
+        vehicle_category_id: selectedCategoryId,
+        coupon_code: couponCode || null,
+        split_mode: splitMode,
+        seats_booked: seatsBooked,
+      })
+      .then((res) => {
+        if (!cancelled) setSharedPreview(res.data);
+      })
+      .catch(() => {
+        if (!cancelled) setSharedPreview(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isShared, pickup, dropoff, selectedCategoryId, couponCode, splitMode, seatsBooked]);
 
   useEffect(() => {
     (async () => {
@@ -226,6 +258,9 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
         vehicle_category_id: selectedCategoryId,
         coupon_code: couponCode || null,
         preferred_payment_method: paymentMethod,
+        is_shared: isShared,
+        fare_split_mode: splitMode,
+        seats_booked: isShared ? seatsBooked : 1,
       });
       resetDraft();
       void playNotificationTone("booking_confirmed");
@@ -395,6 +430,109 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
                   );
                 })}
               </ScrollView>
+
+              <View style={styles.shareCard}>
+                <View style={styles.shareHeaderRow}>
+                  <View style={styles.shareTitleRow}>
+                    <Ionicons name="people" size={15} color={COLORS.primary} />
+                    <Text style={styles.shareTitle}>Ride Mode &amp; Fare Split</Text>
+                  </View>
+                  <View style={styles.shareToggleRow}>
+                    <TouchableOpacity
+                      style={[styles.sharePill, !isShared && styles.sharePillActive]}
+                      onPress={() => setIsShared(false)}
+                    >
+                      <Text style={[styles.sharePillText, !isShared && styles.sharePillTextActive]}>
+                        Solo
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.sharePill, isShared && styles.sharePillGreen]}
+                      onPress={() => setIsShared(true)}
+                    >
+                      <Text style={[styles.sharePillText, isShared && styles.sharePillTextActive]}>
+                        Share &amp; Split
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                {isShared && (
+                  <View style={styles.shareBody}>
+                    <View style={styles.shareSubRow}>
+                      <Text style={styles.shareLabel}>Split</Text>
+                      <View style={styles.shareToggleRow}>
+                        <TouchableOpacity
+                          style={[styles.sharePill, splitMode === "equal" && styles.sharePillActive]}
+                          onPress={() => setSplitMode("equal")}
+                        >
+                          <Text
+                            style={[
+                              styles.sharePillText,
+                              splitMode === "equal" && styles.sharePillTextActive,
+                            ]}
+                          >
+                            Equal
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[
+                            styles.sharePill,
+                            splitMode === "distance_proportional" && styles.sharePillActive,
+                          ]}
+                          onPress={() => setSplitMode("distance_proportional")}
+                        >
+                          <Text
+                            style={[
+                              styles.sharePillText,
+                              splitMode === "distance_proportional" && styles.sharePillTextActive,
+                            ]}
+                          >
+                            By Distance
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+
+                    <View style={styles.shareSubRow}>
+                      <Text style={styles.shareLabel}>Seats</Text>
+                      <View style={styles.shareToggleRow}>
+                        {[1, 2].map((s) => (
+                          <TouchableOpacity
+                            key={s}
+                            style={[styles.sharePill, seatsBooked === s && styles.sharePillActive]}
+                            onPress={() => setSeatsBooked(s)}
+                          >
+                            <Text
+                              style={[
+                                styles.sharePillText,
+                                seatsBooked === s && styles.sharePillTextActive,
+                              ]}
+                            >
+                              {s} {s === 1 ? "Seat" : "Seats"}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </View>
+
+                    {sharedPreview && (
+                      <View style={styles.sharePreviewBox}>
+                        <Text style={styles.sharePreviewFare}>
+                          Est. Split: ₹{sharedPreview.estimated_shared_fare.toFixed(0)} (Solo ₹
+                          {sharedPreview.solo_fare.toFixed(0)} · Save {sharedPreview.savings_percent}%)
+                        </Text>
+                        {sharedPreview.matching_pool_found && (
+                          <Text style={styles.shareMatchText}>
+                            Active Pool #{sharedPreview.matching_group_id} nearby (
+                            {sharedPreview.current_pool_riders} rider) — instant match!
+                          </Text>
+                        )}
+                      </View>
+                    )}
+                  </View>
+                )}
+              </View>
 
               <View
                 style={styles.payRow}
@@ -589,4 +727,42 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   confirmText: { color: COLORS.primaryText, fontSize: 15, fontWeight: "800" },
+  shareCard: {
+    marginTop: 12,
+    padding: 10,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    gap: 8,
+  },
+  shareHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  shareTitleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  shareTitle: { color: COLORS.text, fontSize: 12, fontWeight: "700" },
+  shareToggleRow: { flexDirection: "row", gap: 6 },
+  sharePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  sharePillActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  sharePillGreen: { backgroundColor: COLORS.success, borderColor: COLORS.success },
+  sharePillText: { color: COLORS.textMuted, fontSize: 11, fontWeight: "700" },
+  sharePillTextActive: { color: COLORS.primaryText },
+  shareBody: { borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 8, gap: 8 },
+  shareSubRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  shareLabel: { color: COLORS.textMuted, fontSize: 11, fontWeight: "600" },
+  sharePreviewBox: {
+    padding: 8,
+    borderRadius: RADIUS.sm,
+    backgroundColor: "rgba(34, 197, 94, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(34, 197, 94, 0.35)",
+    gap: 2,
+  },
+  sharePreviewFare: { color: COLORS.success, fontSize: 11, fontWeight: "700" },
+  shareMatchText: { color: COLORS.text, fontSize: 11, fontWeight: "600" },
 });

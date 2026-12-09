@@ -5,20 +5,23 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, object_session
 
 from app.core.websocket import ws_manager
 from app.models.booking import Booking
 from app.models.booking_rejection import BookingRejection
 from app.models.coupon import Coupon
 from app.models.platform_setting import PlatformSetting
+from app.models.shared_ride_group import SharedRideGroup
 from app.models.user import User, UserRole
 from app.models.vehicle import Vehicle
 from app.models.vehicle_category import VehicleCategory
+from app.modules.booking import shared_service
 from app.modules.booking.schema import (
     BatchFareEstimateRequest,
     BookingCreateRequest,
     FareEstimateRequest,
+    SharedFarePreviewRequest,
 )
 from app.services.geo_utils import (
     estimate_road_distance_and_duration,
@@ -76,6 +79,14 @@ def serialize_booking(booking: Booking, viewer: Optional[User] = None) -> Dict[s
             can_view_otp = True
 
     cat_name = booking.vehicle_category.category_name if booking.vehicle_category else None
+    is_shared = bool(getattr(booking, "is_shared", False))
+    shared_group_id = getattr(booking, "shared_group_id", None)
+    shared_group_data = None
+    if is_shared and shared_group_id:
+        db_sess = object_session(booking)
+        if db_sess is not None:
+            shared_group_data = shared_service.serialize_shared_group(db_sess, shared_group_id)
+
     return {
         "id": booking.id,
         "customer_id": booking.customer_id,
@@ -105,9 +116,63 @@ def serialize_booking(booking: Booking, viewer: Optional[User] = None) -> Dict[s
         "scheduled_at": getattr(booking, "scheduled_at", None),
         "cancellation_fee": getattr(booking, "cancellation_fee", 0.0),
         "cancellation_reason": booking.cancellation_reason,
+        "is_shared": is_shared,
+        "shared_group_id": shared_group_id,
+        "fare_split_mode": getattr(booking, "fare_split_mode", "equal"),
+        "seats_booked": getattr(booking, "seats_booked", 1),
+        "original_solo_fare": float(getattr(booking, "original_solo_fare", 0.0) or booking.final_fare or 0.0),
+        "shared_group": shared_group_data,
         "created_at": booking.created_at,
         "updated_at": booking.updated_at,
     }
+
+
+async def preview_shared_fare(
+    db: Session, payload: SharedFarePreviewRequest
+) -> Dict[str, Any]:
+    """Preview solo vs shared fare and check if a matching active pool already exists."""
+    validate_coordinates(payload.pickup_latitude, payload.pickup_longitude, "pickup")
+    validate_coordinates(payload.dropoff_latitude, payload.dropoff_longitude, "dropoff")
+
+    category = get_vehicle_category(db, payload.vehicle_category_id)
+    estimate = await estimate_fare(
+        db,
+        FareEstimateRequest(
+            pickup_latitude=payload.pickup_latitude,
+            pickup_longitude=payload.pickup_longitude,
+            dropoff_latitude=payload.dropoff_latitude,
+            dropoff_longitude=payload.dropoff_longitude,
+            vehicle_category_id=category.id,
+            coupon_code=payload.coupon_code,
+        ),
+    )
+
+    db_category_id = category.id if db.get(VehicleCategory, category.id) else None
+    matched_group = shared_service.find_matching_shared_group(
+        db,
+        customer_id=-1,
+        vehicle_category_id=db_category_id,
+        pickup_lat=payload.pickup_latitude,
+        pickup_lng=payload.pickup_longitude,
+        dropoff_lat=payload.dropoff_latitude,
+        dropoff_lng=payload.dropoff_longitude,
+        seats_needed=payload.seats_booked,
+    )
+    current_riders = 0
+    if matched_group:
+        current_riders = len([b for b in matched_group.bookings if b.status != "cancelled"])
+
+    assumed = max(2, current_riders + 1) if matched_group else 2
+    preview = shared_service.compute_split_preview(
+        solo_fare=float(estimate["final_fare"]),
+        distance_km=float(estimate["distance_km"]),
+        split_mode=matched_group.split_mode if matched_group else payload.split_mode,
+        assumed_riders=assumed,
+    )
+    preview["matching_pool_found"] = matched_group is not None
+    preview["matching_group_id"] = matched_group.id if matched_group else None
+    preview["current_pool_riders"] = current_riders
+    return preview
 
 
 def get_vehicle_category(db: Session, category_id: Union[int, str]) -> VehicleCategory:
@@ -454,6 +519,11 @@ async def create_booking(
                 detail="Scheduled ride time must be in the future",
             )
 
+    is_shared = bool(getattr(payload, "is_shared", False))
+    split_mode = getattr(payload, "fare_split_mode", "equal") or "equal"
+    seats_booked = int(getattr(payload, "seats_booked", 1) or 1)
+    solo_fare = float(estimate["final_fare"])
+
     booking = Booking(
         customer_id=customer.id,
         vehicle_category_id=db_category_id,
@@ -468,11 +538,15 @@ async def create_booking(
         base_fare=estimate["base_fare"],
         additional_charges=estimate["additional_charges"],
         discount=estimate["discount"],
-        final_fare=estimate["final_fare"],
+        final_fare=solo_fare,
+        original_solo_fare=solo_fare,
         coupon_code=estimate["coupon_applied"],
         preferred_payment_method=(payload.preferred_payment_method or "cash").strip().lower(),
         is_scheduled=bool(payload.is_scheduled),
         scheduled_at=payload.scheduled_at if payload.is_scheduled else None,
+        is_shared=is_shared,
+        fare_split_mode=split_mode,
+        seats_booked=seats_booked,
         status="searching",
         route_polyline=json.dumps(route["polyline"]),
     )
@@ -493,45 +567,115 @@ async def create_booking(
 
     db.flush()
 
+    joined_existing_driver = False
+    if is_shared:
+        matched_group = shared_service.find_matching_shared_group(
+            db,
+            customer_id=customer.id,
+            vehicle_category_id=db_category_id,
+            pickup_lat=payload.pickup_latitude,
+            pickup_lng=payload.pickup_longitude,
+            dropoff_lat=payload.dropoff_latitude,
+            dropoff_lng=payload.dropoff_longitude,
+            seats_needed=seats_booked,
+        )
+        if matched_group:
+            booking.shared_group_id = matched_group.id
+            booking.fare_split_mode = matched_group.split_mode
+            if matched_group.driver_id is not None:
+                joined_existing_driver = True
+                booking.driver_id = matched_group.driver_id
+                booking.status = "accepted"
+                booking.accepted_at = datetime.now(timezone.utc)
+                booking.otp = _generate_ride_otp()
+                # Copy assigned_vehicle_id from an existing booking in this pool if present
+                for existing_b in matched_group.bookings:
+                    if existing_b.assigned_vehicle_id:
+                        booking.assigned_vehicle_id = existing_b.assigned_vehicle_id
+                        break
+                create_notification(
+                    db,
+                    user_id=matched_group.driver_id,
+                    title="New Co-Rider Added to Pool",
+                    message=(
+                        f"{customer.full_name} joined Shared Pool #{matched_group.id}: "
+                        f"{booking.pickup_address} -> {booking.dropoff_address}."
+                    ),
+                    notification_type="ride_request",
+                    reference_id=booking.id,
+                )
+        else:
+            cat_capacity = max(2, int(getattr(category, "capacity", 4) or 4))
+            new_group = SharedRideGroup(
+                vehicle_category_id=db_category_id,
+                anchor_pickup_lat=payload.pickup_latitude,
+                anchor_pickup_lng=payload.pickup_longitude,
+                anchor_dropoff_lat=payload.dropoff_latitude,
+                anchor_dropoff_lng=payload.dropoff_longitude,
+                max_seats=cat_capacity,
+                seats_occupied=seats_booked,
+                split_mode=split_mode,
+                total_pool_fare=solo_fare,
+                status="searching",
+            )
+            db.add(new_group)
+            db.flush()
+            booking.shared_group_id = new_group.id
+
+        shared_service.recalculate_shared_group_fares(db, booking.shared_group_id)
+
     create_notification(
         db,
         user_id=customer.id,
-        title="Booking Created",
-        message=f"Booking #{booking.id} created. Searching for available riders.",
+        title="Shared Ride Joined" if (is_shared and joined_existing_driver) else "Booking Created",
+        message=(
+            f"Shared booking #{booking.id} matched with a driver! Your split fare is ₹{booking.final_fare:.2f} (OTP: {booking.otp})."
+            if joined_existing_driver
+            else (
+                f"Shared booking #{booking.id} created (fare ₹{booking.final_fare:.2f}). Matching co-riders & drivers."
+                if is_shared
+                else f"Booking #{booking.id} created. Searching for available riders."
+            )
+        ),
         notification_type="booking",
         reference_id=booking.id,
     )
     notified_rider_ids: set[int] = set()
-    for vehicle in eligible_vehicles:
-        if vehicle.driver_id in notified_rider_ids:
-            continue
-        notified_rider_ids.add(vehicle.driver_id)
-        create_notification(
-            db,
-            user_id=vehicle.driver_id,
-            title="New Ride Request",
-            message=(
-                f"Ride #{booking.id} needs a {category.category_name} "
-                f"from {booking.pickup_address} to {booking.dropoff_address}. "
-                f"Estimated fare: {booking.final_fare:.2f} INR."
-            ),
-            notification_type="ride_request",
-            reference_id=booking.id,
-        )
+    if not joined_existing_driver:
+        for vehicle in eligible_vehicles:
+            if vehicle.driver_id in notified_rider_ids:
+                continue
+            notified_rider_ids.add(vehicle.driver_id)
+            create_notification(
+                db,
+                user_id=vehicle.driver_id,
+                title="New Shared Ride Request" if is_shared else "New Ride Request",
+                message=(
+                    f"{'Shared ' if is_shared else ''}Ride #{booking.id} needs a {category.category_name} "
+                    f"from {booking.pickup_address} to {booking.dropoff_address}. "
+                    f"Estimated fare: {booking.final_fare:.2f} INR."
+                ),
+                notification_type="ride_request",
+                reference_id=booking.id,
+            )
     db.commit()
     db.refresh(booking)
+
+    if is_shared and booking.shared_group_id:
+        shared_service.broadcast_shared_group_update(db, booking.shared_group_id)
 
     serialized_public = serialize_booking(booking)
     serialized_customer = serialize_booking(booking, viewer=customer)
     await ws_manager.send_to_user(customer.id, "booking_created", {"booking": serialized_customer})
-    if notified_rider_ids:
-        await ws_manager.broadcast_to_drivers(
-            "new_ride_request",
-            {"booking": serialized_public},
-            driver_ids=notified_rider_ids,
-        )
-    else:
-        await ws_manager.broadcast_to_drivers("new_ride_request", {"booking": serialized_public})
+    if not joined_existing_driver:
+        if notified_rider_ids:
+            await ws_manager.broadcast_to_drivers(
+                "new_ride_request",
+                {"booking": serialized_public},
+                driver_ids=notified_rider_ids,
+            )
+        else:
+            await ws_manager.broadcast_to_drivers("new_ride_request", {"booking": serialized_public})
     await ws_manager.broadcast_to_admins("booking_updated", {"booking": serialized_public})
 
     return serialized_customer
@@ -653,12 +797,17 @@ def cancel_booking(
     booking.cancelled_by = current_user.id
     booking.cancelled_at = datetime.now(timezone.utc)
 
+    shared_service.refund_cancelled_paid_booking(db, booking)
+
     if booking.coupon_code:
         coupon = db.execute(
             select(Coupon).where(Coupon.code == booking.coupon_code).with_for_update()
         ).scalar_one_or_none()
         if coupon and coupon.used_count > 0:
             coupon.used_count -= 1
+
+    if booking.is_shared and booking.shared_group_id:
+        shared_service.recalculate_shared_group_fares(db, booking.shared_group_id)
 
     if booking.customer_id != current_user.id:
         create_notification(
@@ -681,6 +830,9 @@ def cancel_booking(
 
     db.commit()
     db.refresh(booking)
+
+    if booking.is_shared and booking.shared_group_id:
+        shared_service.broadcast_shared_group_update(db, booking.shared_group_id)
 
     serialized_public = serialize_booking(booking)
     ws_manager.emit_from_sync(
@@ -794,6 +946,37 @@ def accept_booking(
     if not booking.otp:
         booking.otp = _generate_ride_otp()
 
+    co_accepted_bookings: List[Booking] = []
+    if booking.is_shared and booking.shared_group_id:
+        group = db.get(SharedRideGroup, booking.shared_group_id)
+        if group:
+            group.driver_id = current_driver.id
+            group.status = "active"
+            other_searching = db.execute(
+                select(Booking).where(
+                    Booking.shared_group_id == group.id,
+                    Booking.id != booking.id,
+                    Booking.status.in_(["pending", "searching"]),
+                )
+            ).scalars().all()
+            for ob in other_searching:
+                ob.driver_id = current_driver.id
+                if matching_vehicle:
+                    ob.assigned_vehicle_id = matching_vehicle.id
+                ob.status = "accepted"
+                ob.accepted_at = ob.accepted_at or now
+                if not ob.otp:
+                    ob.otp = _generate_ride_otp()
+                co_accepted_bookings.append(ob)
+                create_notification(
+                    db,
+                    user_id=ob.customer_id,
+                    title="Driver Accepted Your Shared Ride",
+                    message=f"{current_driver.full_name} accepted shared booking #{ob.id}. Your ride OTP is {ob.otp}.",
+                    notification_type="booking",
+                    reference_id=ob.id,
+                )
+
     create_notification(
         db,
         user_id=booking.customer_id,
@@ -829,6 +1012,20 @@ def accept_booking(
 
     db.commit()
     db.refresh(booking)
+
+    if booking.is_shared and booking.shared_group_id:
+        shared_service.broadcast_shared_group_update(db, booking.shared_group_id)
+        for ob in co_accepted_bookings:
+            co_cust = db.get(User, ob.customer_id)
+            ws_manager.emit_from_sync(
+                ws_manager.send_to_user(ob.customer_id, "booking_accepted", {"booking": serialize_booking(ob, viewer=co_cust)})
+            )
+            ws_manager.emit_from_sync(
+                ws_manager.broadcast_to_booking(ob.id, "booking_status_updated", {"booking": serialize_booking(ob)})
+            )
+            ws_manager.emit_from_sync(
+                ws_manager.broadcast_to_drivers("ride_taken", {"booking_id": ob.id})
+            )
 
     customer_user = db.get(User, booking.customer_id)
     serialized_for_customer = serialize_booking(booking, viewer=customer_user)
@@ -1003,8 +1200,13 @@ def update_booking_status(
         )
 
     booking.status = target
+    if booking.is_shared and booking.shared_group_id:
+        shared_service.recalculate_shared_group_fares(db, booking.shared_group_id)
     db.commit()
     db.refresh(booking)
+
+    if booking.is_shared and booking.shared_group_id:
+        shared_service.broadcast_shared_group_update(db, booking.shared_group_id)
 
     customer_user = db.get(User, booking.customer_id)
     serialized_for_customer = serialize_booking(booking, viewer=customer_user)

@@ -4,6 +4,7 @@ import { AlertTriangle, Check, MapPin, X } from "lucide-react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingSpinner } from "@/components/common/LoadingSpinner";
+import { SharedPoolManifestCard } from "@/components/common/SharedPoolManifestCard";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -191,6 +192,10 @@ export function RiderRequestsPage() {
                     </div>
                   </div>
                 </div>
+
+                {req.shared_group && (
+                  <SharedPoolManifestCard group={req.shared_group} compact />
+                )}
 
                 <div className="grid grid-cols-2 gap-3 pt-1">
                   <Button

@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  RefreshControl,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -16,13 +17,15 @@ import * as Location from "expo-location";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeRideMap } from "../../components/NativeRideMap";
+import { SharedPoolCard } from "../../components/SharedPoolCard";
 import { StatusBadge } from "../../components/StatusBadge";
 import { COLORS, RADIUS, SPACING } from "../../constants/theme";
 import { useKeyboardInset } from "../../hooks/useKeyboardInset";
 import { getApiErrorMessage } from "../../services/api";
 import { bookingApi, driverApi } from "../../services/endpoints";
-import { playToneForBookingStatus } from "../../services/notificationSound";
-import type { Booking } from "../../types";
+import { playNotificationTone, playToneForBookingStatus } from "../../services/notificationSound";
+import { mobileSocket } from "../../services/websocket";
+import type { Booking, SharedRideGroupSummary } from "../../types";
 
 export function DriverActiveRideScreen() {
   const [ride, setRide] = useState<Booking | null>(null);
@@ -30,6 +33,7 @@ export function DriverActiveRideScreen() {
   const [driverCoords, setDriverCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [otp, setOtp] = useState("");
   const [acting, setActing] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -47,11 +51,27 @@ export function DriverActiveRideScreen() {
       // ignore
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
     void loadActive();
+    const unsubShared = mobileSocket.on<{ shared_group?: SharedRideGroupSummary }>(
+      "shared_ride_updated",
+      (data) => {
+        const group = data?.shared_group;
+        if (!group) return;
+        setRide((prev) => {
+          if (!prev || prev.shared_group_id !== group.id) return prev;
+          void playNotificationTone("status_update");
+          return { ...prev, shared_group: group };
+        });
+      }
+    );
+    return () => {
+      unsubShared();
+    };
   }, [loadActive]);
 
   useEffect(() => {
@@ -157,7 +177,20 @@ export function DriverActiveRideScreen() {
       </View>
 
       <View style={[styles.sheet, { maxHeight: sheetMaxHeight }]}>
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                void loadActive();
+              }}
+              tintColor={COLORS.primary}
+            />
+          }
+        >
         <View style={styles.rowBetween}>
           <Text style={styles.title}>Trip #{ride.id}</Text>
           <StatusBadge status={ride.status} />
@@ -169,6 +202,7 @@ export function DriverActiveRideScreen() {
           Drop: {ride.dropoff_address}
         </Text>
         <Text style={styles.fare}>Fare: ₹{ride.final_fare.toFixed(0)}</Text>
+        {ride.shared_group && <SharedPoolCard group={ride.shared_group} />}
 
         {(ride.status === "accepted" || ride.status === "driver_assigned") && (
           <TouchableOpacity

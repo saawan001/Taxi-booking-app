@@ -9,6 +9,7 @@ import type {
   PlaceSuggestion,
   RouteInfo,
   SavedAddress,
+  SharedFarePreviewResponse,
   TrackingSnapshot,
   User,
   UserRole,
@@ -112,6 +113,17 @@ export const bookingApi = {
     coupon_code?: string | null;
   }) => api.post<{ estimates: FareEstimate[] }>(ENDPOINTS.BOOKINGS.ESTIMATE_ALL, payload),
 
+  previewShared: (payload: {
+    pickup_latitude: number;
+    pickup_longitude: number;
+    dropoff_latitude: number;
+    dropoff_longitude: number;
+    vehicle_category_id: number;
+    coupon_code?: string | null;
+    split_mode?: "equal" | "distance_proportional";
+    seats_booked?: number;
+  }) => api.post<SharedFarePreviewResponse>("/api/bookings/shared/preview/", payload),
+
   create: (payload: {
     pickup_address: string;
     pickup_latitude: number;
@@ -122,6 +134,9 @@ export const bookingApi = {
     vehicle_category_id: number;
     coupon_code?: string | null;
     preferred_payment_method?: string;
+    is_shared?: boolean;
+    fare_split_mode?: "equal" | "distance_proportional";
+    seats_booked?: number;
   }) => api.post<Booking>(ENDPOINTS.BOOKINGS.LIST, payload),
 
   list: (params?: { status?: string; page?: number; limit?: number }) =>

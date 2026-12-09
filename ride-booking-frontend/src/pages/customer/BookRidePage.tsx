@@ -34,7 +34,13 @@ import { vehicleService } from "@/services/vehicle.service";
 import { useAuthStore } from "@/store/authStore";
 import { useBookingStore } from "@/store/bookingStore";
 import { toast } from "@/store/toastStore";
-import type { Booking, FareEstimateResponse, SavedAddress, VehicleCategory } from "@/types";
+import type {
+  Booking,
+  FareEstimateResponse,
+  SavedAddress,
+  SharedFarePreviewResponse,
+  VehicleCategory,
+} from "@/types";
 import { cn } from "@/utils/cn";
 import {
   getStoredCustomerActiveBooking,
@@ -102,6 +108,11 @@ export function BookRidePage() {
   const [isScheduled, setIsScheduled] = useState(false);
   const [scheduledAt, setScheduledAt] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "wallet" | "razorpay">("cash");
+  const [isShared, setIsShared] = useState(false);
+  const [splitMode, setSplitMode] = useState<"equal" | "distance_proportional">("equal");
+  const [seatsBooked, setSeatsBooked] = useState<number>(1);
+  const [sharedPreview, setSharedPreview] = useState<SharedFarePreviewResponse | null>(null);
+  const [loadingSharedPreview, setLoadingSharedPreview] = useState(false);
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiPlanning, setAiPlanning] = useState(false);
   const [aiSummary, setAiSummary] = useState<{ text: string; withinBudget: boolean } | null>(null);
@@ -407,6 +418,38 @@ export function BookRidePage() {
     }
   };
 
+  useEffect(() => {
+    if (!isShared || !pickup || !dropoff || !selectedCategory) {
+      setSharedPreview(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingSharedPreview(true);
+    bookingService
+      .previewShared({
+        pickup_latitude: pickup.latitude,
+        pickup_longitude: pickup.longitude,
+        dropoff_latitude: dropoff.latitude,
+        dropoff_longitude: dropoff.longitude,
+        vehicle_category_id: selectedCategory.id,
+        coupon_code: couponCode || undefined,
+        split_mode: splitMode,
+        seats_booked: seatsBooked,
+      })
+      .then((res) => {
+        if (!cancelled) setSharedPreview(res.data);
+      })
+      .catch(() => {
+        if (!cancelled) setSharedPreview(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSharedPreview(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isShared, pickup, dropoff, selectedCategory, couponCode, splitMode, seatsBooked]);
+
   const handleConfirmBooking = async () => {
     if (isGuest) {
       setConfirmModalOpen(false);
@@ -461,11 +504,21 @@ export function BookRidePage() {
         preferred_payment_method: paymentMethod,
         is_scheduled: isScheduled,
         scheduled_at: isScheduled && scheduledAt ? new Date(scheduledAt).toISOString() : null,
+        is_shared: isShared,
+        fare_split_mode: splitMode,
+        seats_booked: isShared ? seatsBooked : 1,
       });
 
       setStoredCustomerActiveBooking(res.data);
       setActiveBooking(res.data);
-      toast.success("Ride booked!", "Searching for nearby drivers.");
+      toast.success(
+        isShared ? "Shared ride booked!" : "Ride booked!",
+        isShared
+          ? res.data.driver_id
+            ? "Matched with an active shared pool!"
+            : "Matching co-riders & nearby drivers."
+          : "Searching for nearby drivers."
+      );
       setConfirmModalOpen(false);
       resetDraft();
       navigate(`/customer/ride/${res.data.id}`);
@@ -926,6 +979,117 @@ export function BookRidePage() {
                         Coupon applied: -{formatCurrency(estimate?.discount ?? estimate?.discount_amount ?? 0)}
                       </p>
                     ) : null}
+
+                    {/* Shared Ride / Fare Splitting */}
+                    <div className="space-y-2.5 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                      <div className="flex items-center justify-between">
+                        <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-200">
+                          <Users className="h-3.5 w-3.5 text-[#FACC15]" />
+                          Ride Mode &amp; Fare Split
+                        </span>
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setIsShared(false)}
+                            className={cn(
+                              "rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                              !isShared ? "bg-[#FACC15] text-zinc-950" : "bg-white/[0.06] text-zinc-300"
+                            )}
+                          >
+                            Solo
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setIsShared(true)}
+                            className={cn(
+                              "rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                              isShared ? "bg-emerald-400 text-zinc-950" : "bg-white/[0.06] text-zinc-300"
+                            )}
+                          >
+                            Share &amp; Split
+                          </button>
+                        </div>
+                      </div>
+
+                      {isShared && (
+                        <div className="space-y-2 border-t border-white/10 pt-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-zinc-400">Split method</span>
+                            <div className="flex gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setSplitMode("equal")}
+                                className={cn(
+                                  "rounded-md px-2 py-1 text-[11px] font-semibold",
+                                  splitMode === "equal"
+                                    ? "bg-[#FACC15] text-zinc-950"
+                                    : "bg-white/[0.06] text-zinc-300"
+                                )}
+                              >
+                                Equal Split
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setSplitMode("distance_proportional")}
+                                className={cn(
+                                  "rounded-md px-2 py-1 text-[11px] font-semibold",
+                                  splitMode === "distance_proportional"
+                                    ? "bg-[#FACC15] text-zinc-950"
+                                    : "bg-white/[0.06] text-zinc-300"
+                                )}
+                              >
+                                By Distance
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-zinc-400">Seats</span>
+                            <div className="flex gap-1.5">
+                              {[1, 2].map((s) => (
+                                <button
+                                  key={s}
+                                  type="button"
+                                  onClick={() => setSeatsBooked(s)}
+                                  className={cn(
+                                    "rounded-md px-2.5 py-1 text-[11px] font-semibold",
+                                    seatsBooked === s
+                                      ? "bg-[#FACC15] text-zinc-950"
+                                      : "bg-white/[0.06] text-zinc-300"
+                                  )}
+                                >
+                                  {s} {s === 1 ? "Seat" : "Seats"}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {loadingSharedPreview ? (
+                            <p className="text-[11px] text-zinc-400">Calculating shared split...</p>
+                          ) : sharedPreview ? (
+                            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs">
+                              <div className="flex items-center justify-between">
+                                <span className="text-zinc-300">Est. Shared Fare</span>
+                                <span className="font-bold text-emerald-300">
+                                  ₹{sharedPreview.estimated_shared_fare.toFixed(0)}{" "}
+                                  <span className="text-[11px] font-normal text-zinc-400 line-through">
+                                    ₹{sharedPreview.solo_fare.toFixed(0)}
+                                  </span>
+                                </span>
+                              </div>
+                              <p className="mt-1 text-[11px] text-emerald-200/90">
+                                Save ~₹{sharedPreview.estimated_savings.toFixed(0)} ({sharedPreview.savings_percent}%) when matched.
+                              </p>
+                              {sharedPreview.matching_pool_found && (
+                                <p className="mt-1 font-semibold text-emerald-300">
+                                  Active pool #{sharedPreview.matching_group_id} nearby ({sharedPreview.current_pool_riders} rider) — instant match!
+                                </p>
+                              )}
+                            </div>
+                          ) : null}
+                        </div>
+                      )}
+                    </div>
 
                     {/* Ride Scheduling & Payment Preference */}
                     <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] p-3">

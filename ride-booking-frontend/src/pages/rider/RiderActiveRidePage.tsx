@@ -3,16 +3,18 @@ import { Clock, Navigation, Phone } from "lucide-react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingSpinner } from "@/components/common/LoadingSpinner";
+import { SharedPoolManifestCard } from "@/components/common/SharedPoolManifestCard";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { RideMap } from "@/components/maps/RideMap";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useSimulatedRideProgress } from "@/hooks/useSimulatedRideProgress";
+import { useWebSocketEvent } from "@/hooks/useWebSocket";
 import { bookingService } from "@/services/booking.service";
 import { driverService } from "@/services/driver.service";
 import { toast } from "@/store/toastStore";
-import type { Booking, BookingStatus } from "@/types";
+import type { Booking, BookingStatus, SharedRideGroupSummary } from "@/types";
 import {
   setStoredActiveRide,
 } from "@/utils/driverActiveRide";
@@ -30,6 +32,16 @@ export function RiderActiveRidePage() {
   const [error, setError] = useState<string | null>(null);
   const [otp, setOtp] = useState("");
   const [updating, setUpdating] = useState(false);
+
+  useWebSocketEvent<{ shared_group?: SharedRideGroupSummary }>("shared_ride_updated", (data) => {
+    const group = data?.shared_group;
+    if (!group) return;
+    setRide((prev) => {
+      if (!prev || String(prev.shared_group_id) !== String(group.id)) return prev;
+      toast.info("Shared ride pool updated", `${group.passenger_count} passenger(s) · Pool ₹${group.total_pool_fare.toFixed(0)}`);
+      return { ...prev, shared_group: group };
+    });
+  });
   const [autoCancelMs, setAutoCancelMs] = useState<number | null>(null);
   const autoCancelledRef = useRef(false);
 
@@ -200,6 +212,10 @@ export function RiderActiveRidePage() {
               <p className="text-xs text-zinc-400">Destination</p>
               <p className="font-medium">{ride.dropoff_address}</p>
             </div>
+
+            {ride.shared_group && (
+              <SharedPoolManifestCard group={ride.shared_group} />
+            )}
 
             <div className="grid grid-cols-3 gap-2 rounded-xl bg-white/[0.04] p-3">
               <div>

@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SharedPoolCard } from "../../components/SharedPoolCard";
 import { COLORS, RADIUS, SPACING } from "../../constants/theme";
 import { getApiErrorMessage } from "../../services/api";
 import { bookingApi, driverApi } from "../../services/endpoints";
@@ -52,9 +53,13 @@ export function DriverRequestsScreen({ onAccepted }: { onAccepted: () => void })
         setRequests((prev) => prev.filter((r) => r.id !== data.booking_id));
       }
     });
+    const unsubShared = mobileSocket.on("shared_ride_updated", () => {
+      void load();
+    });
     return () => {
       unsubNew();
       unsubTaken();
+      unsubShared();
     };
   }, [load]);
 
@@ -119,6 +124,7 @@ export function DriverRequestsScreen({ onAccepted }: { onAccepted: () => void })
               <Text style={styles.meta}>
                 {item.distance_km} km · ~{item.duration_minutes} min
               </Text>
+              {item.shared_group && <SharedPoolCard group={item.shared_group} compact />}
               <View style={styles.actions}>
                 <TouchableOpacity
                   style={styles.declineBtn}

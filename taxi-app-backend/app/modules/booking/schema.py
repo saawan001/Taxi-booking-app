@@ -59,6 +59,67 @@ class BookingCreateRequest(BaseModel):
     preferred_payment_method: str = Field(default="cash", max_length=30)
     is_scheduled: bool = False
     scheduled_at: Optional[datetime] = None
+    is_shared: bool = False
+    fare_split_mode: str = Field(default="equal", pattern="^(equal|distance_proportional)$")
+    seats_booked: int = Field(default=1, ge=1, le=4)
+
+
+class SharedPassengerManifestItem(BaseModel):
+    booking_id: int
+    customer_id: int
+    passenger_name: str
+    passenger_phone: Optional[str] = None
+    pickup_address: str
+    pickup_latitude: float
+    pickup_longitude: float
+    dropoff_address: str
+    dropoff_latitude: float
+    dropoff_longitude: float
+    distance_km: float
+    seats_booked: int
+    original_solo_fare: float
+    final_fare: float
+    savings: float
+    status: str
+    payment_status: str
+
+
+class SharedRideGroupSummary(BaseModel):
+    id: int
+    driver_id: Optional[int] = None
+    vehicle_category_id: Optional[int] = None
+    max_seats: int
+    seats_occupied: int
+    split_mode: str
+    total_pool_fare: float
+    status: str
+    passenger_count: int
+    passengers: List[SharedPassengerManifestItem] = []
+
+
+class SharedFarePreviewRequest(BaseModel):
+    pickup_latitude: float = Field(..., ge=-90.0, le=90.0)
+    pickup_longitude: float = Field(..., ge=-180.0, le=180.0)
+    dropoff_latitude: float = Field(..., ge=-90.0, le=90.0)
+    dropoff_longitude: float = Field(..., ge=-180.0, le=180.0)
+    vehicle_category_id: Union[int, str] = Field(default=1)
+    coupon_code: Optional[str] = None
+    split_mode: str = Field(default="equal", pattern="^(equal|distance_proportional)$")
+    seats_booked: int = Field(default=1, ge=1, le=4)
+
+
+class SharedFarePreviewResponse(BaseModel):
+    solo_fare: float
+    estimated_shared_fare: float
+    estimated_pool_total: float
+    estimated_savings: float
+    savings_percent: float
+    split_mode: str
+    assumed_riders: int
+    distance_km: float
+    matching_pool_found: bool = False
+    matching_group_id: Optional[int] = None
+    current_pool_riders: int = 0
 
 
 class BookingResponse(BaseModel):
@@ -88,8 +149,75 @@ class BookingResponse(BaseModel):
     preferred_payment_method: str = "cash"
     is_scheduled: bool = False
     scheduled_at: Optional[datetime] = None
+    is_shared: bool = False
+    fare_split_mode: str = Field(default="equal", pattern="^(equal|distance_proportional)$")
+    seats_booked: int = Field(default=1, ge=1, le=4)
+
+
+class SharedPassengerManifestItem(BaseModel):
+    booking_id: int
+    customer_id: int
+    passenger_name: str
+    passenger_phone: Optional[str] = None
+    pickup_address: str
+    pickup_latitude: float
+    pickup_longitude: float
+    dropoff_address: str
+    dropoff_latitude: float
+    dropoff_longitude: float
+    distance_km: float
+    seats_booked: int
+    original_solo_fare: float
+    final_fare: float
+    savings: float
+    status: str
+    payment_status: str
+
+
+class SharedRideGroupSummary(BaseModel):
+    id: int
+    driver_id: Optional[int] = None
+    vehicle_category_id: Optional[int] = None
+    max_seats: int
+    seats_occupied: int
+    split_mode: str
+    total_pool_fare: float
+    status: str
+    passenger_count: int
+    passengers: List[SharedPassengerManifestItem] = []
+
+
+class SharedFarePreviewRequest(BaseModel):
+    pickup_latitude: float = Field(..., ge=-90.0, le=90.0)
+    pickup_longitude: float = Field(..., ge=-180.0, le=180.0)
+    dropoff_latitude: float = Field(..., ge=-90.0, le=90.0)
+    dropoff_longitude: float = Field(..., ge=-180.0, le=180.0)
+    vehicle_category_id: Union[int, str] = Field(default=1)
+    coupon_code: Optional[str] = None
+    split_mode: str = Field(default="equal", pattern="^(equal|distance_proportional)$")
+    seats_booked: int = Field(default=1, ge=1, le=4)
+
+
+class SharedFarePreviewResponse(BaseModel):
+    solo_fare: float
+    estimated_shared_fare: float
+    estimated_pool_total: float
+    estimated_savings: float
+    savings_percent: float
+    split_mode: str
+    assumed_riders: int
+    distance_km: float
+    matching_pool_found: bool = False
+    matching_group_id: Optional[int] = None
+    current_pool_riders: int = 0
     cancellation_fee: float = 0.0
     cancellation_reason: Optional[str] = None
+    is_shared: bool = False
+    shared_group_id: Optional[int] = None
+    fare_split_mode: str = "equal"
+    seats_booked: int = 1
+    original_solo_fare: float = 0.0
+    shared_group: Optional[SharedRideGroupSummary] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 

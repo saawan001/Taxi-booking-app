@@ -28,6 +28,9 @@ export interface CreateBookingPayload {
   preferred_payment_method?: string;
   is_scheduled?: boolean;
   scheduled_at?: string | null;
+  is_shared?: boolean;
+  fare_split_mode?: "equal" | "distance_proportional";
+  seats_booked?: number;
 }
 
 function normalizeCategoryId(id?: number | string): number | string | undefined {
@@ -52,6 +55,21 @@ export const bookingService = {
 
   estimateAll: (payload: Omit<EstimatePayload, "vehicle_category_id">) =>
     api.post<{ estimates: FareEstimateResponse[] }>("/api/bookings/estimate-all/", payload),
+
+  previewShared: (payload: {
+    pickup_latitude: number;
+    pickup_longitude: number;
+    dropoff_latitude: number;
+    dropoff_longitude: number;
+    vehicle_category_id?: number | string;
+    coupon_code?: string | null;
+    split_mode?: "equal" | "distance_proportional";
+    seats_booked?: number;
+  }) =>
+    api.post<import("@/types").SharedFarePreviewResponse>("/api/bookings/shared/preview/", {
+      ...payload,
+      vehicle_category_id: normalizeCategoryId(payload.vehicle_category_id) ?? 1,
+    }),
 
   create: (payload: CreateBookingPayload) =>
     api.post<Booking>(API_ENDPOINTS.BOOKINGS.LIST, {

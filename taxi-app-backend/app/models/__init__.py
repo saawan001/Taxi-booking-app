@@ -10,6 +10,7 @@ from app.models.platform_setting import PlatformSetting
 from app.models.review import Review
 from app.models.revoked_token import RevokedToken
 from app.models.saved_address import SavedAddress
+from app.models.shared_ride_group import SharedRideGroup
 from app.models.support_ticket import SupportTicket
 from app.models.user import User, UserRole
 from app.models.vehicle import Vehicle, VehicleType
@@ -19,6 +20,7 @@ __all__ = [
     "User",
     "UserRole",
     "SavedAddress",
+    "SharedRideGroup",
     "Coupon",
     "Booking",
     "BookingRejection",

@@ -162,6 +162,53 @@ export interface DriverSummary {
   last_updated?: string | null;
 }
 
+export interface SharedPassengerManifestItem {
+  booking_id: number;
+  customer_id: number;
+  passenger_name: string;
+  passenger_phone?: string | null;
+  pickup_address: string;
+  pickup_latitude: number;
+  pickup_longitude: number;
+  dropoff_address: string;
+  dropoff_latitude: number;
+  dropoff_longitude: number;
+  distance_km: number;
+  seats_booked: number;
+  original_solo_fare: number;
+  final_fare: number;
+  savings: number;
+  status: BookingStatus;
+  payment_status: "pending" | "paid" | "failed" | "refunded";
+}
+
+export interface SharedRideGroupSummary {
+  id: number;
+  driver_id?: number | null;
+  vehicle_category_id?: number | null;
+  max_seats: number;
+  seats_occupied: number;
+  split_mode: "equal" | "distance_proportional";
+  total_pool_fare: number;
+  status: string;
+  passenger_count: number;
+  passengers: SharedPassengerManifestItem[];
+}
+
+export interface SharedFarePreviewResponse {
+  solo_fare: number;
+  estimated_shared_fare: number;
+  estimated_pool_total: number;
+  estimated_savings: number;
+  savings_percent: number;
+  split_mode: "equal" | "distance_proportional";
+  assumed_riders: number;
+  distance_km: number;
+  matching_pool_found: boolean;
+  matching_group_id?: number | null;
+  current_pool_riders: number;
+}
+
 export interface Booking {
   id: string;
   customer_id?: string;
@@ -186,6 +233,12 @@ export interface Booking {
   duration_minutes?: number;
   otp?: string;
   payment_status?: "pending" | "paid" | "failed" | "refunded";
+  is_shared?: boolean;
+  shared_group_id?: number | null;
+  fare_split_mode?: "equal" | "distance_proportional";
+  seats_booked?: number;
+  original_solo_fare?: number;
+  shared_group?: SharedRideGroupSummary | null;
   created_at: string;
   updated_at?: string;
 }

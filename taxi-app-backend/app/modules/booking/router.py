@@ -25,6 +25,9 @@ from app.modules.booking.schema import (
     FareEstimateRequest,
     FareEstimateResponse,
     PaginatedBookingsResponse,
+    SharedFarePreviewRequest,
+    SharedFarePreviewResponse,
+    SharedRideGroupSummary,
 )
 
 router = APIRouter(prefix="/bookings", tags=["Bookings & Tracking"])
@@ -66,6 +69,51 @@ async def estimate_all_fares(
     db: Session = Depends(get_db),
 ):
     return await booking_service.estimate_all_fares(db, payload)
+
+
+@router.post(
+    "/shared/preview/",
+    response_model=SharedFarePreviewResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Preview shared ride fare split & check matching active pools",
+)
+@router.post(
+    "/shared/preview",
+    response_model=SharedFarePreviewResponse,
+    status_code=status.HTTP_200_OK,
+    include_in_schema=False,
+)
+async def preview_shared_fare(
+    payload: SharedFarePreviewRequest,
+    db: Session = Depends(get_db),
+):
+    return await booking_service.preview_shared_fare(db, payload)
+
+
+@router.get(
+    "/shared/{group_id}/",
+    response_model=SharedRideGroupSummary,
+    status_code=status.HTTP_200_OK,
+    summary="Get shared ride pool manifest and fare distribution",
+)
+@router.get(
+    "/shared/{group_id}",
+    response_model=SharedRideGroupSummary,
+    status_code=status.HTTP_200_OK,
+    include_in_schema=False,
+)
+def get_shared_pool_summary(
+    group_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from fastapi import HTTPException
+    from app.modules.booking import shared_service
+
+    summary = shared_service.serialize_shared_group(db, group_id)
+    if not summary:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shared ride group not found")
+    return summary
 
 
 @router.post(
