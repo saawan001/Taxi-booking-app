@@ -1,7 +1,9 @@
 import hmac
+import secrets
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Tuple
 
+import httpx
 import jwt
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -25,6 +27,7 @@ from app.modules.auth.schema import (
     AuthLoginRequest,
     AuthRegisterRequest,
     ForgotPasswordRequest,
+    GoogleAuthRequest,
     ResetPasswordRequest,
     VerifyEmailRequest,
     VerifyPhoneRequest,
@@ -221,6 +224,87 @@ def register_user(db: Session, payload: AuthRegisterRequest) -> Dict[str, Any]:
         notification_type="system",
         commit=True,
     )
+
+    tokens = issue_token_pair(user)
+    return {
+        "user": serialize_auth_user(user),
+        **tokens,
+    }
+
+
+async def google_auth_login(db: Session, payload: GoogleAuthRequest) -> Dict[str, Any]:
+    """Authenticate or register a customer/rider using a verified Google ID token or OAuth access token."""
+    role = parse_role_input(payload.role) or UserRole.CUSTOMER
+    if role == UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin accounts cannot sign in with Google",
+        )
+
+    google_data: Dict[str, Any] = {}
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        if payload.credential:
+            resp = await client.get(
+                "https://oauth2.googleapis.com/tokeninfo",
+                params={"id_token": payload.credential},
+            )
+        else:
+            resp = await client.get(
+                "https://www.googleapis.com/oauth2/v3/userinfo",
+                headers={"Authorization": f"Bearer {payload.access_token}"},
+            )
+        if resp.status_code != 200:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired Google token",
+            )
+        google_data = resp.json()
+
+    email = customer_helper.normalize_email(google_data.get("email", ""))
+    if not email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Google account did not provide an email address",
+        )
+
+    user = customer_service.get_user_by_email(db, email=email, role=role)
+    if not user:
+        full_name = (google_data.get("name") or email.split("@")[0]).strip()
+        parts = full_name.split(" ", 1)
+        first_name = (google_data.get("given_name") or parts[0])[:100]
+        last_name = (google_data.get("family_name") or (parts[1] if len(parts) > 1 else ""))[:100]
+        # Generate a unique placeholder phone if user signs up via Google (can be updated in profile)
+        synthetic_phone = f"9{secrets.randbelow(900000000) + 100000000}"
+        user = User(
+            first_name=first_name,
+            last_name=last_name,
+            email=email,
+            phone=synthetic_phone,
+            hashed_password=hash_password(secrets.token_urlsafe(24)),
+            role=role,
+            is_active=True,
+            is_verified=role == UserRole.CUSTOMER,
+            email_verified=True,
+            phone_verified=False,
+            profile_image_url=google_data.get("picture"),
+            verification_status="approved" if role == UserRole.CUSTOMER else "pending",
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        create_notification(
+            db,
+            user_id=user.id,
+            title="Welcome to Rydr",
+            message=f"Hi {first_name}, your Rydr account is ready via Google.",
+            notification_type="system",
+            commit=True,
+        )
+    elif not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account is currently inactive",
+        )
 
     tokens = issue_token_pair(user)
     return {

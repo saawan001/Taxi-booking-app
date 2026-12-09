@@ -9,10 +9,35 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/useAuth";
 import { loginSchema, type LoginFormValues } from "@/schemas/auth.schema";
 import { authService } from "@/services/auth.service";
+import { AUTH_COPY, useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/store/toastStore";
 import type { UserRole } from "@/types";
 import { cn } from "@/utils/cn";
 import { handleAppError } from "@/utils/errorHandler";
+
+const COUNTRY_CODES = [
+  { code: "+91", flag: "🇮🇳", label: "India (+91)" },
+  { code: "+1", flag: "🇺🇸", label: "USA (+1)" },
+  { code: "+44", flag: "🇬🇧", label: "UK (+44)" },
+  { code: "+971", flag: "🇦🇪", label: "UAE (+971)" },
+  { code: "+61", flag: "🇦🇺", label: "Australia (+61)" },
+];
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        oauth2?: {
+          initTokenClient: (config: {
+            client_id: string;
+            scope: string;
+            callback: (resp: { access_token?: string; error?: string }) => void;
+          }) => { requestAccessToken: () => void };
+        };
+      };
+    };
+  }
+}
 
 interface LoginFormProps {
   role: UserRole;
@@ -38,10 +63,21 @@ export function LoginForm({
   onSuccess,
   footer,
 }: LoginFormProps) {
-  const { login, isLoading } = useAuth();
+  const { login, loginWithGoogle, isLoading } = useAuth();
+  const language = useLanguageStore((s) => s.language);
+  const t = AUTH_COPY[language];
   const [showPassword, setShowPassword] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [otpCooldown, setOtpCooldown] = useState(0);
+  const [countryCode, setCountryCode] = useState("+91");
+  const [rememberMe, setRememberMe] = useState(() => {
+    try {
+      return localStorage.getItem("rydr_remember_me") !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   const {
     register,
@@ -54,6 +90,7 @@ export function LoginForm({
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     mode: "onTouched",
+    reValidateMode: "onChange",
     defaultValues: {
       mode: "email",
       authMethod: "password",
@@ -80,7 +117,12 @@ export function LoginForm({
     if (!validTarget) return;
 
     const emailVal = watch("email")?.trim().toLowerCase() || null;
-    const phoneVal = watch("phone")?.replace(/[\s()-]/g, "").trim() || null;
+    const rawPhone = watch("phone")?.replace(/[\s()-]/g, "").trim() || "";
+    const phoneVal = rawPhone
+      ? countryCode === "+91"
+        ? rawPhone
+        : `${countryCode}${rawPhone}`
+      : null;
 
     setSendingOtp(true);
     try {
@@ -112,8 +154,18 @@ export function LoginForm({
   };
 
   const onSubmit = async (values: LoginFormValues) => {
+    try {
+      localStorage.setItem("rydr_remember_me", rememberMe ? "true" : "false");
+    } catch {
+      // ignore
+    }
     const normalizedEmail = values.email?.trim().toLowerCase() || null;
-    const normalizedPhone = values.phone?.replace(/[\s()-]/g, "").trim() || null;
+    const rawPhone = values.phone?.replace(/[\s()-]/g, "").trim() || "";
+    const normalizedPhone = rawPhone
+      ? countryCode === "+91"
+        ? rawPhone
+        : `${countryCode}${rawPhone}`
+      : null;
 
     const ok = await login(
       {
@@ -128,6 +180,57 @@ export function LoginForm({
     );
     if (ok && onSuccess) {
       onSuccess();
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    if (!supportsOtp || googleLoading) return;
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
+    if (!clientId) {
+      toast.info(
+        "Google Sign-In setup required",
+        "Set VITE_GOOGLE_CLIENT_ID in your Vercel/frontend environment variables to enable Google OAuth."
+      );
+      return;
+    }
+
+    setGoogleLoading(true);
+    try {
+      if (!window.google?.accounts?.oauth2) {
+        await new Promise<void>((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = "https://accounts.google.com/gsi/client";
+          script.async = true;
+          script.defer = true;
+          script.onload = () => resolve();
+          script.onerror = () => reject(new Error("Failed to load Google Sign-In script"));
+          document.head.appendChild(script);
+        });
+      }
+
+      const tokenClient = window.google?.accounts?.oauth2?.initTokenClient({
+        client_id: clientId,
+        scope: "openid email profile",
+        callback: async (resp) => {
+          setGoogleLoading(false);
+          if (resp.error || !resp.access_token) {
+            toast.error("Google sign in cancelled", resp.error || "No access token received.");
+            return;
+          }
+          const ok = await loginWithGoogle(
+            { access_token: resp.access_token },
+            role as Extract<UserRole, "customer" | "rider">,
+            onSuccess ? { skipNavigate: true } : undefined
+          );
+          if (ok && onSuccess) {
+            onSuccess();
+          }
+        },
+      });
+      tokenClient?.requestAccessToken();
+    } catch (err) {
+      setGoogleLoading(false);
+      toast.error("Google Sign-In unavailable", handleAppError(err, "auth.googleScript").message);
     }
   };
 
@@ -148,43 +251,59 @@ export function LoginForm({
                 : "text-zinc-400 hover:text-white"
             )}
           >
-            {option}
+            {option === "email" ? t.emailTab : t.phoneTab}
           </button>
         ))}
       </div>
 
       {mode === "email" ? (
         <div key="email-field" className="space-y-1.5">
-          <Label htmlFor="email">{emailLabel}</Label>
+          <Label htmlFor="email">{emailLabel === "Email address" ? t.emailLabel : emailLabel}</Label>
           <Input
             id="email"
             type="email"
             autoComplete="email"
             placeholder={emailPlaceholder}
+            className={errors.email ? "border-red-500/80 focus-visible:ring-red-500/40" : ""}
             aria-invalid={Boolean(errors.email)}
             {...register("email")}
           />
           {errors.email && (
-            <p role="alert" className="text-xs text-red-600">
+            <p role="alert" className="text-xs font-medium text-red-400">
               {errors.email.message}
             </p>
           )}
         </div>
       ) : (
         <div key="phone-field" className="space-y-1.5">
-          <Label htmlFor="phone">Phone number</Label>
-          <Input
-            id="phone"
-            type="tel"
-            autoComplete="tel"
-            inputMode="numeric"
-            placeholder="9876543210"
-            maxLength={10}
-            aria-invalid={Boolean(errors.phone)}
-            {...register("phone")}
-          />
+          <Label htmlFor="phone">{t.phoneLabel}</Label>
+          <div className="flex gap-2">
+            <select
+              aria-label="Country code"
+              value={countryCode}
+              onChange={(e) => setCountryCode(e.target.value)}
+              className="h-10 shrink-0 cursor-pointer rounded-md border border-white/15 bg-white/[0.04] px-2.5 text-sm text-zinc-100 outline-none focus:border-[#FACC15]"
+            >
+              {COUNTRY_CODES.map((c) => (
+                <option key={`${c.flag}-${c.code}`} value={c.code} className="bg-zinc-950 text-zinc-100">
+                  {c.flag} {c.code}
+                </option>
+              ))}
+            </select>
+            <Input
+              id="phone"
+              type="tel"
+              autoComplete="tel"
+              inputMode="numeric"
+              placeholder="9876543210"
+              maxLength={12}
+              className={errors.phone ? "border-red-500/80 focus-visible:ring-red-500/40" : ""}
+              aria-invalid={Boolean(errors.phone)}
+              {...register("phone")}
+            />
+          </div>
           {errors.phone && (
-            <p role="alert" className="text-xs text-red-600">
+            <p role="alert" className="text-xs font-medium text-red-400">
               {errors.phone.message}
             </p>
           )}
@@ -323,6 +442,26 @@ export function LoginForm({
         )}
       </div>
 
+      <div className="flex items-center justify-between gap-2 pt-0.5">
+        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-300 select-none">
+          <input
+            type="checkbox"
+            checked={rememberMe}
+            onChange={(e) => setRememberMe(e.target.checked)}
+            className="h-4 w-4 rounded border-white/20 bg-white/[0.04] accent-[#FACC15]"
+          />
+          {t.rememberMe}
+        </label>
+        {supportsOtp && forgotPasswordPath && (
+          <Link
+            to={forgotPasswordPath}
+            className="text-xs font-medium text-zinc-400 hover:text-[#FACC15]"
+          >
+            {t.forgotPassword}
+          </Link>
+        )}
+      </div>
+
       <Button type="submit" size="lg" className="w-full" disabled={isLoading}>
         {isLoading ? (
           <>
@@ -333,6 +472,40 @@ export function LoginForm({
           submitLabel
         )}
       </Button>
+
+      {supportsOtp && (
+        <>
+          <div className="relative py-1">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t border-white/10" />
+            </div>
+            <div className="relative flex justify-center text-[11px] uppercase">
+              <span className="bg-[#09090b] px-2 text-zinc-500">{t.orContinueWith}</span>
+            </div>
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className="w-full gap-2"
+            disabled={googleLoading || isLoading}
+            onClick={() => void handleGoogleSignIn()}
+          >
+            {googleLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#EA4335"
+                  d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.5 14.6 2.6 12 2.6 6.8 2.6 2.6 6.8 2.6 12s4.2 9.4 9.4 9.4c5.4 0 9-3.8 9-9.1 0-.6-.1-1.1-.2-1.6H12z"
+                />
+              </svg>
+            )}
+            {t.continueWithGoogle}
+          </Button>
+        </>
+      )}
 
       {role === "customer" && !hideGuestExplore && (
         <>

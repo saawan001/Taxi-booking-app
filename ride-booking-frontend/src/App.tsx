@@ -11,6 +11,7 @@ import { AdminLoginPage } from "@/pages/auth/AdminLoginPage";
 import { CustomerLoginPage } from "@/pages/auth/CustomerLoginPage";
 import { CustomerSignupPage } from "@/pages/auth/CustomerSignupPage";
 import { ForgotPasswordPage } from "@/pages/auth/ForgotPasswordPage";
+import { LegalPage } from "@/pages/auth/LegalPage";
 import { NotFoundPage } from "@/pages/auth/NotFoundPage";
 import { RiderLoginPage } from "@/pages/auth/RiderLoginPage";
 import { RiderSignupPage } from "@/pages/auth/RiderSignupPage";
@@ -56,6 +57,9 @@ export default function App() {
         <Routes>
           {/* Public Landing & Guest Fare Explorer */}
           <Route path="/" element={<LandingPage />} />
+          <Route path="/terms" element={<LegalPage kind="terms" />} />
+          <Route path="/privacy" element={<LegalPage kind="privacy" />} />
+          <Route path="/contact" element={<LegalPage kind="contact" />} />
           <Route element={<GuestBookingLayout />}>
             <Route path="/book-ride" element={<BookRidePage />} />
           </Route>

@@ -115,6 +115,16 @@ export const authService = {
     });
   },
 
+  googleLogin: (payload: {
+    credential?: string;
+    access_token?: string;
+    role: Extract<UserRole, "customer" | "rider">;
+  }) =>
+    api.post<ApiResponse<BackendLoginResponse>>("/api/auth/google/", {
+      ...payload,
+      role: ROLE_TO_API_ID[payload.role],
+    }),
+
   me: () => api.get<ApiResponse<BackendUserResponse>>(API_ENDPOINTS.AUTH.ME),
 
   forgotPassword: (email: string, role: 1 | 2 = 1) =>

@@ -66,6 +66,39 @@ export function useAuth() {
     [clearAuth, navigate, setAuth, setLoading]
   );
 
+  const loginWithGoogle = useCallback(
+    async (
+      payload: { credential?: string; access_token?: string },
+      role: Extract<UserRole, "customer" | "rider">,
+      options?: { skipNavigate?: boolean }
+    ) => {
+      setLoading(true);
+      try {
+        const res = await authService.googleLogin({ ...payload, role });
+        const body = res.data;
+        if (!body.success || !body.data?.access_token) {
+          throw new Error(body.message || "Google authentication failed.");
+        }
+        const { access_token, refresh_token, user: rawUser } = body.data;
+        const authedUser = mapBackendUser(rawUser);
+        setAuth({ user: authedUser, accessToken: access_token, refreshToken: refresh_token ?? null });
+        toast.success("Signed in with Google", `Welcome, ${authedUser.full_name || authedUser.email}!`);
+        if (!options?.skipNavigate) {
+          const target = ROLE_HOME_ROUTES[authedUser.role] || "/customer/dashboard";
+          navigate(target, { replace: true });
+        }
+        return true;
+      } catch (err) {
+        const normalized = handleAppError(err, "auth.googleLogin");
+        toast.error("Google sign in failed", normalized.message);
+        return false;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [navigate, setAuth, setLoading]
+  );
+
   const register = useCallback(
     async (payload: RegisterPayload, redirectPath = "/customer/login") => {
       setLoading(true);
@@ -136,6 +169,7 @@ export function useAuth() {
     isAuthenticated,
     isLoading,
     login,
+    loginWithGoogle,
     loginDemo,
     register,
     logout,

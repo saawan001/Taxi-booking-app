@@ -12,6 +12,7 @@ from app.modules.auth.schema import (
     AuthTokenResponse,
     AuthUserResponse,
     ForgotPasswordRequest,
+    GoogleAuthRequest,
     LogoutRequest,
     MessageResponse,
     RefreshTokenRequest,
@@ -55,6 +56,22 @@ def register(payload: AuthRegisterRequest, db: Session = Depends(get_db)):
 )
 def login(payload: AuthLoginRequest, db: Session = Depends(get_db)):
     return auth_service.login_user(db, payload)
+
+
+@router.post(
+    "/google/",
+    response_model=AuthTokenResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Sign in or register using Google ID token or OAuth access token",
+)
+@router.post(
+    "/google",
+    response_model=AuthTokenResponse,
+    status_code=status.HTTP_200_OK,
+    include_in_schema=False,
+)
+async def google_login(payload: GoogleAuthRequest, db: Session = Depends(get_db)):
+    return await auth_service.google_auth_login(db, payload)
 
 
 @router.post(

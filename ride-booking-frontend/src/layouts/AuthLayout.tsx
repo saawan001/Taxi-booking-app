@@ -1,6 +1,7 @@
 import type React from "react";
 import { Link } from "react-router-dom";
-import { Car } from "lucide-react";
+import { ArrowLeft, Car, Globe } from "lucide-react";
+import { AUTH_COPY, LANGUAGE_OPTIONS, useLanguageStore, type AppLanguage } from "@/store/languageStore";
 
 interface AuthLayoutProps {
   title: string;
@@ -19,16 +20,45 @@ export function AuthLayout({
   portalLabel,
   children,
 }: AuthLayoutProps) {
+  const { language, setLanguage } = useLanguageStore();
+  const t = AUTH_COPY[language];
+
   return (
     <div className="grid min-h-screen bg-[#09090b] text-zinc-100 lg:grid-cols-12">
       <div className="flex flex-col justify-between bg-[#09090b] px-6 py-8 sm:px-12 lg:col-span-6 lg:px-16">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link to="/" className="flex items-center gap-2.5 text-white">
+          <Link to="/" className="flex items-center gap-2.5 text-white hover:opacity-90" title={t.backToHome}>
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#FACC15] text-zinc-950">
               <Car className="h-4 w-4" />
             </span>
             <span className="text-base font-bold uppercase tracking-[0.24em]">Rydr</span>
           </Link>
+
+          <div className="flex items-center gap-3">
+            <div className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-xs">
+              <Globe className="h-3.5 w-3.5 text-[#FACC15]" />
+              <select
+                aria-label="Language"
+                value={language}
+                onChange={(e) => setLanguage(e.target.value as AppLanguage)}
+                className="cursor-pointer bg-transparent text-xs font-medium text-zinc-200 outline-none"
+              >
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <option key={opt.code} value={opt.code} className="bg-zinc-950 text-zinc-100">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1 text-xs font-medium text-zinc-400 transition-colors hover:text-[#FACC15]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{t.backToHome}</span>
+            </Link>
+          </div>
         </div>
 
         <div className="mx-auto my-10 w-full max-w-md">
@@ -42,9 +72,20 @@ export function AuthLayout({
           <div className="mt-8">{children}</div>
         </div>
 
-        <p className="text-xs text-zinc-500">
-          &copy; {new Date().getFullYear()} Rydr Mobility. All rights reserved.
-        </p>
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4 text-xs text-zinc-500">
+          <p>&copy; {new Date().getFullYear()} Rydr Mobility. All rights reserved.</p>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link to="/terms" className="transition-colors hover:text-zinc-200">
+              {t.terms}
+            </Link>
+            <Link to="/privacy" className="transition-colors hover:text-zinc-200">
+              {t.privacy}
+            </Link>
+            <Link to="/contact" className="transition-colors hover:text-zinc-200">
+              {t.contactSupport}
+            </Link>
+          </div>
+        </footer>
       </div>
 
       <div className="relative hidden bg-neutral-950 lg:col-span-6 lg:block">
