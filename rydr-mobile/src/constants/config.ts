@@ -27,7 +27,7 @@ export const ENDPOINTS = {
   },
   LOCATIONS: {
     AUTOCOMPLETE: "/api/locations/autocomplete/",
-    REVERSE: "/api/locations/reverse/",
+    REVERSE: "/api/locations/reverse-geocode/",
     ROUTE: "/api/routes/calculate/",
   },
   VEHICLES: {

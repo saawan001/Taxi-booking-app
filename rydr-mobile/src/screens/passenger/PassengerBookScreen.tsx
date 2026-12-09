@@ -59,6 +59,7 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
   const [activeField, setActiveField] = useState<"pickup" | "dropoff" | null>(null);
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [calculating, setCalculating] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [bookingLoading, setBookingLoading] = useState(false);
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
@@ -115,23 +116,48 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
     };
   }, [isShared, pickup, dropoff, selectedCategoryId, couponCode, splitMode, seatsBooked]);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== "granted") return;
-        const pos = await Location.getCurrentPositionAsync({});
-        const coords = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
-        setUserCoords(coords);
-        if (!pickup) {
-          const rev = await locationApi.reverse(coords.latitude, coords.longitude);
-          setPickup(rev);
-          setPickupQuery(rev.address);
+  const detectCurrentPickup = async (manualTrigger = false) => {
+    setLocating(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        if (manualTrigger) {
+          Alert.alert(
+            "Location permission needed",
+            "Please allow location access in your device settings to auto-detect pickup."
+          );
         }
-      } catch {
-        // ignore GPS errors on simulator
+        return;
       }
-    })();
+
+      let pos = await Location.getLastKnownPositionAsync({});
+      if (!pos) {
+        pos = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+      }
+      const coords = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+      setUserCoords(coords);
+
+      if (manualTrigger || !pickup) {
+        const rev = await locationApi.reverse(coords.latitude, coords.longitude);
+        setPickup(rev);
+        setPickupQuery(rev.address);
+        if (dropoff) {
+          await computeRouteAndFares(rev, dropoff);
+        }
+      }
+    } catch {
+      if (manualTrigger) {
+        Alert.alert("Location unavailable", "Could not detect your GPS location right now.");
+      }
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  useEffect(() => {
+    void detectCurrentPickup(false);
   }, []);
 
   const searchPlaces = async (text: string, field: "pickup" | "dropoff") => {
@@ -352,6 +378,17 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
                   scrollToY(sectionYRef.current.inputs);
                 }}
               />
+              <TouchableOpacity
+                style={styles.locateBtn}
+                onPress={() => void detectCurrentPickup(true)}
+                disabled={locating}
+              >
+                {locating ? (
+                  <ActivityIndicator size="small" color={COLORS.primary} />
+                ) : (
+                  <Ionicons name="locate" size={18} color={COLORS.primary} />
+                )}
+              </TouchableOpacity>
             </View>
             <View
               style={styles.inputRow}
@@ -663,6 +700,7 @@ const styles = StyleSheet.create({
   },
   dot: { width: 8, height: 8, borderRadius: 4 },
   locInput: { flex: 1, color: COLORS.text, fontSize: 14 },
+  locateBtn: { padding: 4, alignItems: "center", justifyContent: "center" },
   suggestionsBox: {
     marginTop: 8,
     backgroundColor: COLORS.bg,

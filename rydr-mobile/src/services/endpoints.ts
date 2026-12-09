@@ -1,3 +1,4 @@
+import * as Location from "expo-location";
 import { ENDPOINTS } from "../constants/config";
 import type {
   AiRidePlanResponse,
@@ -95,17 +96,48 @@ export const locationApi = {
   },
 
   reverse: async (latitude: number, longitude: number): Promise<PlaceSuggestion> => {
-    const res = await api.get<{ name?: string; formatted_address?: string; city?: string }>(
-      ENDPOINTS.LOCATIONS.REVERSE,
-      { params: { lat: latitude, lng: longitude } }
-    );
-    const addr = res.data?.formatted_address || res.data?.name || res.data?.city || "Current Location";
-    return {
-      label: res.data?.city || res.data?.name || "Current Location",
-      address: addr,
-      latitude,
-      longitude,
-    };
+    try {
+      const res = await api.get<{
+        name?: string;
+        formatted_address?: string;
+        city?: string;
+        state?: string;
+      }>(ENDPOINTS.LOCATIONS.REVERSE, {
+        params: { latitude, longitude },
+      });
+      const label =
+        [res.data?.city, res.data?.state].filter(Boolean).join(", ") ||
+        res.data?.name ||
+        "Current Location";
+      const addr = res.data?.formatted_address || label;
+      return {
+        label,
+        address: addr,
+        latitude,
+        longitude,
+      };
+    } catch {
+      // Fallback to native device reverse geocoder if backend is unreachable/waking up
+      try {
+        const nativePlaces = await Location.reverseGeocodeAsync({ latitude, longitude });
+        const first = nativePlaces[0];
+        if (first) {
+          const parts = [first.name, first.street, first.district || first.subregion, first.city, first.region]
+            .filter(Boolean);
+          const addr = parts.join(", ") || "Current Location";
+          const label = [first.city || first.subregion, first.region].filter(Boolean).join(", ") || "Current Location";
+          return { label, address: addr, latitude, longitude };
+        }
+      } catch {
+        // ignore native geocode failure
+      }
+      return {
+        label: "Current Location",
+        address: `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`,
+        latitude,
+        longitude,
+      };
+    }
   },
 
   calculateRoute: (payload: {
