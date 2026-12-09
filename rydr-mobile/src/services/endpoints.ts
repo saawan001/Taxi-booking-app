@@ -82,17 +82,53 @@ export const authApi = {
 
 export const locationApi = {
   autocomplete: async (q: string): Promise<PlaceSuggestion[]> => {
-    const res = await api.get<Array<{ name?: string; formatted_address?: string; latitude: number; longitude: number }>>(
-      ENDPOINTS.LOCATIONS.AUTOCOMPLETE,
-      { params: { q, limit: 5 } }
-    );
-    const list = Array.isArray(res.data) ? res.data : [];
-    return list.map((item) => ({
-      label: item.name || item.formatted_address || q,
-      address: item.formatted_address || item.name || q,
-      latitude: item.latitude,
-      longitude: item.longitude,
-    }));
+    try {
+      const res = await api.get<
+        | Array<{ name?: string; formatted_address?: string; latitude: number; longitude: number }>
+        | { results?: Array<{ name?: string; formatted_address?: string; latitude: number; longitude: number }> }
+      >(ENDPOINTS.LOCATIONS.AUTOCOMPLETE, { params: { q, limit: 6 } });
+
+      const rawList = Array.isArray(res.data)
+        ? res.data
+        : Array.isArray(res.data?.results)
+          ? res.data.results
+          : [];
+
+      if (rawList.length > 0) {
+        return rawList.map((item) => ({
+          label: item.name || item.formatted_address || q,
+          address: item.formatted_address || item.name || q,
+          latitude: Number(item.latitude),
+          longitude: Number(item.longitude),
+        }));
+      }
+    } catch {
+      // Fallback to Nominatim if backend autocomplete fails or is waking up
+    }
+
+    try {
+      const osmResp = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=${encodeURIComponent(q)}`,
+        { headers: { "User-Agent": "RydrMobile/1.0" } }
+      );
+      const osmList = (await osmResp.json()) as Array<{
+        display_name?: string;
+        name?: string;
+        lat: string;
+        lon: string;
+      }>;
+      if (Array.isArray(osmList)) {
+        return osmList.map((item) => ({
+          label: item.name || item.display_name?.split(",")[0] || q,
+          address: item.display_name || item.name || q,
+          latitude: Number(item.lat),
+          longitude: Number(item.lon),
+        }));
+      }
+    } catch {
+      // ignore fallback error
+    }
+    return [];
   },
 
   reverse: async (latitude: number, longitude: number): Promise<PlaceSuggestion> => {
