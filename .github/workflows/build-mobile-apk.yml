@@ -1,0 +1,56 @@
+name: Build React Native Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "rydr-mobile/**"
+      - ".github/workflows/build-mobile-apk.yml"
+  workflow_dispatch:
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rydr-mobile/package-lock.json
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install mobile dependencies
+        working-directory: rydr-mobile
+        run: npm ci
+
+      - name: Prebuild Android native project
+        working-directory: rydr-mobile
+        env:
+          EXPO_PUBLIC_API_BASE_URL: https://taxi-booking-app-g3cb.onrender.com
+        run: npx expo prebuild --platform android --non-interactive
+
+      - name: Make gradlew executable
+        working-directory: rydr-mobile/android
+        run: chmod +x gradlew
+
+      - name: Build Debug APK
+        working-directory: rydr-mobile/android
+        env:
+          EXPO_PUBLIC_API_BASE_URL: https://taxi-booking-app-g3cb.onrender.com
+        run: ./gradlew assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rydr-react-native-debug-apk
+          path: rydr-mobile/android/app/build/outputs/apk/debug/app-debug.apk

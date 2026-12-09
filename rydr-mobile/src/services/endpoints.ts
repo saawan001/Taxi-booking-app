@@ -1,0 +1,187 @@
+import { ENDPOINTS } from "../constants/config";
+import type {
+  AiRidePlanResponse,
+  AppNotification,
+  Booking,
+  DriverEarnings,
+  FareEstimate,
+  PaymentTransaction,
+  PlaceSuggestion,
+  RouteInfo,
+  SavedAddress,
+  TrackingSnapshot,
+  User,
+  UserRole,
+} from "../types";
+import { api } from "./api";
+
+export const authApi = {
+  login: (payload: {
+    email?: string | null;
+    phone?: string | null;
+    password?: string | null;
+    otp?: string | null;
+    role: Extract<UserRole, "customer" | "rider">;
+  }) => {
+    const url = payload.role === "rider" ? ENDPOINTS.DRIVER_AUTH.LOGIN : ENDPOINTS.AUTH.LOGIN;
+    return api.post<{
+      success: boolean;
+      message: string;
+      data: { access_token: string; refresh_token?: string; user: Record<string, unknown> };
+    }>(url, payload);
+  },
+
+  register: (payload: {
+    first_name: string;
+    last_name: string;
+    email: string;
+    phone: string;
+    password: string;
+    role: Extract<UserRole, "customer" | "rider">;
+  }) => {
+    const url = payload.role === "rider" ? ENDPOINTS.DRIVER_AUTH.REGISTER : ENDPOINTS.AUTH.REGISTER;
+    return api.post<{
+      success: boolean;
+      message: string;
+      data: { access_token?: string; refresh_token?: string; user: Record<string, unknown> };
+    }>(url, {
+      ...payload,
+      role: payload.role === "rider" ? 2 : 1,
+    });
+  },
+
+  sendOtp: (payload: {
+    email?: string | null;
+    phone?: string | null;
+    role: Extract<UserRole, "customer" | "rider">;
+  }) => {
+    const url = payload.role === "rider" ? ENDPOINTS.DRIVER_AUTH.SEND_OTP : ENDPOINTS.AUTH.SEND_OTP;
+    return api.post(url, {
+      email: payload.email ?? null,
+      phone: payload.phone ?? null,
+      role: payload.role === "rider" ? 2 : 1,
+    });
+  },
+
+  me: () => api.get<{ data: Record<string, unknown> }>(ENDPOINTS.AUTH.ME),
+};
+
+export const locationApi = {
+  autocomplete: async (q: string): Promise<PlaceSuggestion[]> => {
+    const res = await api.get<Array<{ name?: string; formatted_address?: string; latitude: number; longitude: number }>>(
+      ENDPOINTS.LOCATIONS.AUTOCOMPLETE,
+      { params: { q, limit: 5 } }
+    );
+    const list = Array.isArray(res.data) ? res.data : [];
+    return list.map((item) => ({
+      label: item.name || item.formatted_address || q,
+      address: item.formatted_address || item.name || q,
+      latitude: item.latitude,
+      longitude: item.longitude,
+    }));
+  },
+
+  reverse: async (latitude: number, longitude: number): Promise<PlaceSuggestion> => {
+    const res = await api.get<{ name?: string; formatted_address?: string; city?: string }>(
+      ENDPOINTS.LOCATIONS.REVERSE,
+      { params: { lat: latitude, lng: longitude } }
+    );
+    const addr = res.data?.formatted_address || res.data?.name || res.data?.city || "Current Location";
+    return {
+      label: res.data?.city || res.data?.name || "Current Location",
+      address: addr,
+      latitude,
+      longitude,
+    };
+  },
+
+  calculateRoute: (payload: {
+    pickup_latitude: number;
+    pickup_longitude: number;
+    dropoff_latitude: number;
+    dropoff_longitude: number;
+  }) => api.post<RouteInfo>(ENDPOINTS.LOCATIONS.ROUTE, payload),
+};
+
+export const bookingApi = {
+  estimateAll: (payload: {
+    pickup_latitude: number;
+    pickup_longitude: number;
+    dropoff_latitude: number;
+    dropoff_longitude: number;
+    coupon_code?: string | null;
+  }) => api.post<{ estimates: FareEstimate[] }>(ENDPOINTS.BOOKINGS.ESTIMATE_ALL, payload),
+
+  create: (payload: {
+    pickup_address: string;
+    pickup_latitude: number;
+    pickup_longitude: number;
+    dropoff_address: string;
+    dropoff_latitude: number;
+    dropoff_longitude: number;
+    vehicle_category_id: number;
+    coupon_code?: string | null;
+    preferred_payment_method?: string;
+  }) => api.post<Booking>(ENDPOINTS.BOOKINGS.LIST, payload),
+
+  list: (params?: { status?: string; page?: number; limit?: number }) =>
+    api.get<{ results: Booking[]; count: number }>(ENDPOINTS.BOOKINGS.LIST, { params }),
+
+  getById: (id: number) => api.get<Booking>(ENDPOINTS.BOOKINGS.DETAIL(id)),
+
+  cancel: (id: number, reason?: string) =>
+    api.post<Booking>(ENDPOINTS.BOOKINGS.CANCEL(id), reason ? { reason } : {}),
+
+  track: (id: number) => api.get<TrackingSnapshot>(ENDPOINTS.BOOKINGS.TRACK(id)),
+
+  accept: (id: number) => api.post<Booking>(ENDPOINTS.BOOKINGS.ACCEPT(id)),
+
+  reject: (id: number, reason?: string) =>
+    api.post<Booking>(ENDPOINTS.BOOKINGS.REJECT(id), reason ? { reason } : {}),
+
+  updateStatus: (id: number, status: string, otp?: string) =>
+    api.patch<Booking>(ENDPOINTS.BOOKINGS.STATUS(id), { status, otp }),
+
+  aiPlanRide: (payload: {
+    prompt: string;
+    pickup_latitude?: number;
+    pickup_longitude?: number;
+    pickup_address?: string;
+  }) => api.post<AiRidePlanResponse>(ENDPOINTS.AI.PLAN_RIDE, payload),
+};
+
+export const driverApi = {
+  getProfile: () => api.get<User>(ENDPOINTS.DRIVERS.PROFILE),
+  setAvailability: (is_online: boolean) =>
+    api.put<{ is_online: boolean }>(ENDPOINTS.DRIVERS.AVAILABILITY, { is_online }),
+  getEarnings: () => api.get<DriverEarnings>(ENDPOINTS.DRIVERS.EARNINGS),
+  getBookings: (params?: { status?: string }) =>
+    api.get<{ results: Booking[]; count: number }>(ENDPOINTS.DRIVERS.BOOKINGS, { params }),
+  updateLocation: (latitude: number, longitude: number) =>
+    api.post(ENDPOINTS.DRIVERS.LOCATION, { latitude, longitude }),
+};
+
+export const paymentApi = {
+  createOrder: (payload: { booking_id: number; amount?: number; method: string }) =>
+    api.post<{ order_id: string; amount: number; currency: string }>(
+      ENDPOINTS.PAYMENTS.CREATE_ORDER,
+      payload
+    ),
+  verify: (payload: { booking_id: number; order_id: string }) =>
+    api.post<PaymentTransaction>(ENDPOINTS.PAYMENTS.VERIFY, payload),
+  history: () => api.get<{ results: PaymentTransaction[]; count: number }>(ENDPOINTS.PAYMENTS.HISTORY),
+  topupWallet: (amount: number) =>
+    api.post<{ wallet_balance: number; added_amount: number }>(ENDPOINTS.PAYMENTS.WALLET_TOPUP, {
+      amount,
+    }),
+};
+
+export const userApi = {
+  getAddresses: () => api.get<SavedAddress[]>(ENDPOINTS.USERS.ADDRESSES),
+  getNotifications: () =>
+    api.get<{ results: AppNotification[]; count: number }>(ENDPOINTS.NOTIFICATIONS.LIST),
+  markNotificationRead: (id: string) => api.patch(ENDPOINTS.NOTIFICATIONS.READ(id)),
+  markAllNotificationsRead: () => api.patch(ENDPOINTS.NOTIFICATIONS.READ_ALL),
+  submitReview: (payload: { booking_id: number; rating: number; comment?: string }) =>
+    api.post(ENDPOINTS.REVIEWS, payload),
+};

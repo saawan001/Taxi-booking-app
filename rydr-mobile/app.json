@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "Rydr",
+    "slug": "rydr-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.rydr.taxiapp",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Rydr uses your location to detect your pickup point, show nearby drivers, and track active rides."
+      }
+    },
+    "android": {
+      "package": "com.rydr.taxiapp",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#09090b",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Rydr to access your location for pickup detection and live ride tracking."
+        }
+      ]
+    ]
+  }
+}

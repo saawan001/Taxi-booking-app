@@ -1,0 +1,230 @@
+import { useEffect, useState } from "react";
+import { ActivityIndicator, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { NavigationContainer, DarkTheme } from "@react-navigation/native";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { COLORS } from "../constants/theme";
+import { mobileSocket } from "../services/websocket";
+import { useAuthStore } from "../store/authStore";
+import { AuthScreen } from "../screens/auth/AuthScreen";
+import { RoleSelectScreen } from "../screens/auth/RoleSelectScreen";
+import { DriverActiveRideScreen } from "../screens/driver/DriverActiveRideScreen";
+import { DriverCockpitScreen } from "../screens/driver/DriverCockpitScreen";
+import { DriverEarningsScreen } from "../screens/driver/DriverEarningsScreen";
+import { DriverRequestsScreen } from "../screens/driver/DriverRequestsScreen";
+import { PassengerBookScreen } from "../screens/passenger/PassengerBookScreen";
+import { PassengerProfileScreen } from "../screens/passenger/PassengerProfileScreen";
+import { PassengerRidesScreen } from "../screens/passenger/PassengerRidesScreen";
+import { PassengerWalletScreen } from "../screens/passenger/PassengerWalletScreen";
+import { RideTrackingScreen } from "../screens/passenger/RideTrackingScreen";
+
+const Stack = createNativeStackNavigator();
+const Tab = createBottomTabNavigator();
+
+const NAV_THEME = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    background: COLORS.bg,
+    card: COLORS.surface,
+    text: COLORS.text,
+    border: COLORS.border,
+    primary: COLORS.primary,
+  },
+};
+
+function PassengerTabs({
+  onOpenTracking,
+  onOpenAuth,
+  onSwitchToDriver,
+}: {
+  onOpenTracking: (bookingId: number) => void;
+  onOpenAuth: () => void;
+  onSwitchToDriver: () => void;
+}) {
+  return (
+    <Tab.Navigator
+      screenOptions={{
+        headerShown: false,
+        tabBarStyle: {
+          backgroundColor: COLORS.surface,
+          borderTopColor: COLORS.border,
+        },
+        tabBarActiveTintColor: COLORS.primary,
+        tabBarInactiveTintColor: COLORS.textDim,
+      }}
+    >
+      <Tab.Screen
+        name="Book"
+        options={{
+          tabBarIcon: ({ color, size }) => <Ionicons name="map" size={size} color={color} />,
+        }}
+      >
+        {() => <PassengerBookScreen onBookingCreated={onOpenTracking} />}
+      </Tab.Screen>
+      <Tab.Screen
+        name="Rides"
+        options={{
+          tabBarIcon: ({ color, size }) => <Ionicons name="car" size={size} color={color} />,
+        }}
+      >
+        {() => <PassengerRidesScreen onSelectRide={onOpenTracking} />}
+      </Tab.Screen>
+      <Tab.Screen
+        name="Wallet"
+        component={PassengerWalletScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => <Ionicons name="wallet" size={size} color={color} />,
+        }}
+      />
+      <Tab.Screen
+        name="Account"
+        options={{
+          tabBarIcon: ({ color, size }) => <Ionicons name="person" size={size} color={color} />,
+        }}
+      >
+        {() => (
+          <PassengerProfileScreen
+            onSignInPress={onOpenAuth}
+            onSwitchPortal={onSwitchToDriver}
+          />
+        )}
+      </Tab.Screen>
+    </Tab.Navigator>
+  );
+}
+
+function DriverTabs() {
+  return (
+    <Tab.Navigator
+      screenOptions={{
+        headerShown: false,
+        tabBarStyle: {
+          backgroundColor: COLORS.surface,
+          borderTopColor: COLORS.border,
+        },
+        tabBarActiveTintColor: COLORS.primary,
+        tabBarInactiveTintColor: COLORS.textDim,
+      }}
+    >
+      <Tab.Screen
+        name="Cockpit"
+        options={{
+          tabBarIcon: ({ color, size }) => <Ionicons name="speedometer" size={size} color={color} />,
+        }}
+      >
+        {({ navigation }) => (
+          <DriverCockpitScreen onOpenRequests={() => navigation.navigate("Requests")} />
+        )}
+      </Tab.Screen>
+      <Tab.Screen
+        name="Requests"
+        options={{
+          tabBarIcon: ({ color, size }) => <Ionicons name="radio" size={size} color={color} />,
+        }}
+      >
+        {({ navigation }) => (
+          <DriverRequestsScreen onAccepted={() => navigation.navigate("Active")} />
+        )}
+      </Tab.Screen>
+      <Tab.Screen
+        name="Active"
+        component={DriverActiveRideScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => <Ionicons name="navigate" size={size} color={color} />,
+        }}
+      />
+      <Tab.Screen
+        name="Earnings"
+        component={DriverEarningsScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => <Ionicons name="cash" size={size} color={color} />,
+        }}
+      />
+    </Tab.Navigator>
+  );
+}
+
+export function RootNavigator() {
+  const { user, accessToken, hydrated, hydrate } = useAuthStore();
+  const [entryMode, setEntryMode] = useState<"welcome" | "guest" | "customerAuth" | "driverAuth">(
+    "welcome"
+  );
+  const [trackingBookingId, setTrackingBookingId] = useState<number | null>(null);
+
+  useEffect(() => {
+    void hydrate();
+  }, [hydrate]);
+
+  useEffect(() => {
+    if (accessToken && user) {
+      mobileSocket.connect(accessToken);
+    } else {
+      mobileSocket.disconnect();
+    }
+  }, [accessToken, user]);
+
+  if (!hydrated) {
+    return (
+      <View style={{ flex: 1, backgroundColor: COLORS.bg, alignItems: "center", justifyContent: "center" }}>
+        <ActivityIndicator size="large" color={COLORS.primary} />
+      </View>
+    );
+  }
+
+  return (
+    <NavigationContainer theme={NAV_THEME}>
+      <Stack.Navigator screenOptions={{ headerShown: false }}>
+        {user?.role === "rider" ? (
+          <Stack.Screen name="DriverPortal" component={DriverTabs} />
+        ) : user?.role === "customer" || entryMode === "guest" ? (
+          trackingBookingId !== null ? (
+            <Stack.Screen name="RideTracking">
+              {() => (
+                <RideTrackingScreen
+                  bookingId={trackingBookingId}
+                  onBack={() => setTrackingBookingId(null)}
+                />
+              )}
+            </Stack.Screen>
+          ) : (
+            <Stack.Screen name="PassengerPortal">
+              {() => (
+                <PassengerTabs
+                  onOpenTracking={(id) => setTrackingBookingId(id)}
+                  onOpenAuth={() => setEntryMode("customerAuth")}
+                  onSwitchToDriver={() => setEntryMode("driverAuth")}
+                />
+              )}
+            </Stack.Screen>
+          )
+        ) : entryMode === "customerAuth" ? (
+          <Stack.Screen name="CustomerAuth">
+            {() => (
+              <AuthScreen
+                role="customer"
+                onBack={() => setEntryMode("welcome")}
+                onSuccess={() => setEntryMode("guest")}
+              />
+            )}
+          </Stack.Screen>
+        ) : entryMode === "driverAuth" ? (
+          <Stack.Screen name="DriverAuth">
+            {() => <AuthScreen role="rider" onBack={() => setEntryMode("welcome")} />}
+          </Stack.Screen>
+        ) : (
+          <Stack.Screen name="RoleSelect">
+            {() => (
+              <RoleSelectScreen
+                onExploreAsGuest={() => setEntryMode("guest")}
+                onSelectCustomerAuth={() => setEntryMode("customerAuth")}
+                onSelectDriverAuth={() => setEntryMode("driverAuth")}
+              />
+            )}
+          </Stack.Screen>
+        )}
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+}

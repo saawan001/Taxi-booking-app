@@ -1,0 +1,523 @@
+import { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import * as Location from "expo-location";
+import { Ionicons } from "@expo/vector-icons";
+import { NativeRideMap } from "../../components/NativeRideMap";
+import { COLORS, RADIUS, SPACING } from "../../constants/theme";
+import { getApiErrorMessage } from "../../services/api";
+import { bookingApi, locationApi } from "../../services/endpoints";
+import { useAuthStore } from "../../store/authStore";
+import { useBookingStore } from "../../store/bookingStore";
+import type { PlaceSuggestion } from "../../types";
+import { AuthScreen } from "../auth/AuthScreen";
+
+interface PassengerBookScreenProps {
+  onBookingCreated: (bookingId: number) => void;
+}
+
+export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenProps) {
+  const user = useAuthStore((s) => s.user);
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const isGuest = !user || !accessToken;
+
+  const {
+    pickup,
+    dropoff,
+    route,
+    estimates,
+    selectedCategoryId,
+    couponCode,
+    paymentMethod,
+    setPickup,
+    setDropoff,
+    setRoute,
+    setEstimates,
+    setSelectedCategoryId,
+    setCouponCode,
+    setPaymentMethod,
+    resetDraft,
+  } = useBookingStore();
+
+  const [userCoords, setUserCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [pickupQuery, setPickupQuery] = useState(pickup?.address ?? "");
+  const [dropoffQuery, setDropoffQuery] = useState(dropoff?.address ?? "");
+  const [activeField, setActiveField] = useState<"pickup" | "dropoff" | null>(null);
+  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [calculating, setCalculating] = useState(false);
+  const [bookingLoading, setBookingLoading] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiSummary, setAiSummary] = useState<string | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== "granted") return;
+        const pos = await Location.getCurrentPositionAsync({});
+        const coords = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+        setUserCoords(coords);
+        if (!pickup) {
+          const rev = await locationApi.reverse(coords.latitude, coords.longitude);
+          setPickup(rev);
+          setPickupQuery(rev.address);
+        }
+      } catch {
+        // ignore GPS errors on simulator
+      }
+    })();
+  }, []);
+
+  const searchPlaces = async (text: string, field: "pickup" | "dropoff") => {
+    if (field === "pickup") setPickupQuery(text);
+    else setDropoffQuery(text);
+    setActiveField(field);
+    if (text.trim().length < 2) {
+      setSuggestions([]);
+      return;
+    }
+    try {
+      const list = await locationApi.autocomplete(text.trim());
+      setSuggestions(list);
+    } catch {
+      setSuggestions([]);
+    }
+  };
+
+  const handleSelectPlace = async (place: PlaceSuggestion) => {
+    const target = activeField;
+    setSuggestions([]);
+    setActiveField(null);
+    const nextPickup = target === "pickup" ? place : pickup;
+    const nextDropoff = target === "dropoff" ? place : dropoff;
+    if (target === "pickup") {
+      setPickup(place);
+      setPickupQuery(place.address);
+    } else {
+      setDropoff(place);
+      setDropoffQuery(place.address);
+    }
+    if (nextPickup && nextDropoff) {
+      await computeRouteAndFares(nextPickup, nextDropoff);
+    }
+  };
+
+  const computeRouteAndFares = async (p: PlaceSuggestion, d: PlaceSuggestion, promo?: string) => {
+    setCalculating(true);
+    try {
+      const [routeRes, estRes] = await Promise.all([
+        locationApi.calculateRoute({
+          pickup_latitude: p.latitude,
+          pickup_longitude: p.longitude,
+          dropoff_latitude: d.latitude,
+          dropoff_longitude: d.longitude,
+        }),
+        bookingApi.estimateAll({
+          pickup_latitude: p.latitude,
+          pickup_longitude: p.longitude,
+          dropoff_latitude: d.latitude,
+          dropoff_longitude: d.longitude,
+          coupon_code: (promo ?? couponCode) || null,
+        }),
+      ]);
+      setRoute(routeRes.data);
+      const list = estRes.data?.estimates ?? [];
+      setEstimates(list);
+      if (list.length > 0 && !selectedCategoryId) {
+        setSelectedCategoryId(list[0].vehicle_category.id);
+      }
+    } catch (err) {
+      Alert.alert("Route error", getApiErrorMessage(err));
+    } finally {
+      setCalculating(false);
+    }
+  };
+
+  const handleAiPlan = async () => {
+    if (!aiPrompt.trim()) return;
+    if (isGuest) {
+      setAuthModalOpen(true);
+      return;
+    }
+    setAiLoading(true);
+    setAiSummary(null);
+    try {
+      const res = await bookingApi.aiPlanRide({
+        prompt: aiPrompt.trim(),
+        pickup_latitude: pickup?.latitude,
+        pickup_longitude: pickup?.longitude,
+        pickup_address: pickup?.address,
+      });
+      const plan = res.data;
+      setAiSummary(plan.summary);
+      if (plan.needs_clarification || !plan.pickup || !plan.dropoff) return;
+      setPickup(plan.pickup);
+      setPickupQuery(plan.pickup.address);
+      setDropoff(plan.dropoff);
+      setDropoffQuery(plan.dropoff.address);
+      setEstimates(plan.options);
+      if (plan.recommended_category) {
+        setSelectedCategoryId(plan.recommended_category.vehicle_category.id);
+      }
+      const routeRes = await locationApi.calculateRoute({
+        pickup_latitude: plan.pickup.latitude,
+        pickup_longitude: plan.pickup.longitude,
+        dropoff_latitude: plan.dropoff.latitude,
+        dropoff_longitude: plan.dropoff.longitude,
+      });
+      setRoute(routeRes.data);
+    } catch (err) {
+      Alert.alert("AI Planner", getApiErrorMessage(err));
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleConfirmBooking = async () => {
+    if (!pickup || !dropoff || !selectedCategoryId) {
+      Alert.alert("Incomplete ride", "Select pickup, destination, and a vehicle.");
+      return;
+    }
+    if (isGuest) {
+      setAuthModalOpen(true);
+      return;
+    }
+    setBookingLoading(true);
+    try {
+      const res = await bookingApi.create({
+        pickup_address: pickup.address,
+        pickup_latitude: pickup.latitude,
+        pickup_longitude: pickup.longitude,
+        dropoff_address: dropoff.address,
+        dropoff_latitude: dropoff.latitude,
+        dropoff_longitude: dropoff.longitude,
+        vehicle_category_id: selectedCategoryId,
+        coupon_code: couponCode || null,
+        preferred_payment_method: paymentMethod,
+      });
+      resetDraft();
+      onBookingCreated(res.data.id);
+    } catch (err) {
+      Alert.alert("Booking failed", getApiErrorMessage(err));
+    } finally {
+      setBookingLoading(false);
+    }
+  };
+
+  const selectedEstimate = estimates.find((e) => e.vehicle_category.id === selectedCategoryId);
+
+  return (
+    <View style={styles.root}>
+      <NativeRideMap
+        pickup={pickup ? { latitude: pickup.latitude, longitude: pickup.longitude, title: pickup.label } : null}
+        dropoff={dropoff ? { latitude: dropoff.latitude, longitude: dropoff.longitude, title: dropoff.label } : null}
+        polyline={route?.polyline}
+        userLocation={userCoords}
+      />
+
+      {isGuest && (
+        <TouchableOpacity style={styles.guestPill} onPress={() => setAuthModalOpen(true)}>
+          <Ionicons name="person-circle" size={16} color={COLORS.primary} />
+          <Text style={styles.guestPillText}>Guest Mode · Sign In</Text>
+        </TouchableOpacity>
+      )}
+
+      <View style={styles.sheet}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <View style={styles.aiBox}>
+            <TextInput
+              style={styles.aiInput}
+              placeholder="Ask AI: From Railway Station to Model Town under ₹150"
+              placeholderTextColor={COLORS.textDim}
+              value={aiPrompt}
+              onChangeText={setAiPrompt}
+            />
+            <TouchableOpacity style={styles.aiBtn} onPress={handleAiPlan} disabled={aiLoading}>
+              {aiLoading ? (
+                <ActivityIndicator size="small" color={COLORS.primaryText} />
+              ) : (
+                <Ionicons name="sparkles" size={16} color={COLORS.primaryText} />
+              )}
+            </TouchableOpacity>
+          </View>
+          {aiSummary && <Text style={styles.aiSummary}>{aiSummary}</Text>}
+
+          <View style={styles.inputsWrap}>
+            <View style={styles.inputRow}>
+              <View style={[styles.dot, { backgroundColor: COLORS.primary }]} />
+              <TextInput
+                style={styles.locInput}
+                placeholder="Pickup location"
+                placeholderTextColor={COLORS.textDim}
+                value={pickupQuery}
+                onChangeText={(t) => void searchPlaces(t, "pickup")}
+              />
+            </View>
+            <View style={styles.inputRow}>
+              <View style={[styles.dot, { backgroundColor: COLORS.success }]} />
+              <TextInput
+                style={styles.locInput}
+                placeholder="Where to?"
+                placeholderTextColor={COLORS.textDim}
+                value={dropoffQuery}
+                onChangeText={(t) => void searchPlaces(t, "dropoff")}
+              />
+            </View>
+          </View>
+
+          {suggestions.length > 0 && (
+            <View style={styles.suggestionsBox}>
+              {suggestions.map((s, idx) => (
+                <TouchableOpacity
+                  key={`${s.label}-${idx}`}
+                  style={styles.suggestionItem}
+                  onPress={() => void handleSelectPlace(s)}
+                >
+                  <Ionicons name="location-outline" size={16} color={COLORS.primary} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.suggestionTitle} numberOfLines={1}>
+                      {s.label}
+                    </Text>
+                    <Text style={styles.suggestionSub} numberOfLines={1}>
+                      {s.address}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+
+          {calculating && (
+            <View style={styles.loadingRow}>
+              <ActivityIndicator color={COLORS.primary} />
+              <Text style={styles.loadingText}>Calculating route &amp; fares...</Text>
+            </View>
+          )}
+
+          {estimates.length > 0 && (
+            <>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.catScroll}>
+                {estimates.map((est) => {
+                  const selected = est.vehicle_category.id === selectedCategoryId;
+                  return (
+                    <TouchableOpacity
+                      key={est.vehicle_category.id}
+                      style={[styles.catCard, selected && styles.catCardSelected]}
+                      onPress={() => setSelectedCategoryId(est.vehicle_category.id)}
+                    >
+                      <Ionicons
+                        name="car-outline"
+                        size={20}
+                        color={selected ? COLORS.primaryText : COLORS.primary}
+                      />
+                      <Text style={[styles.catName, selected && { color: COLORS.primaryText }]}>
+                        {est.vehicle_category.name}
+                      </Text>
+                      <Text style={[styles.catFare, selected && { color: COLORS.primaryText }]}>
+                        ₹{est.final_fare.toFixed(0)}
+                      </Text>
+                      <Text style={[styles.catMeta, selected && { color: "rgba(9,9,11,0.75)" }]}>
+                        {est.duration_minutes} min · {est.vehicle_category.capacity} seats
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              <View style={styles.payRow}>
+                {(["cash", "wallet"] as const).map((m) => (
+                  <TouchableOpacity
+                    key={m}
+                    onPress={() => setPaymentMethod(m)}
+                    style={[styles.payPill, paymentMethod === m && styles.payPillActive]}
+                  >
+                    <Text style={[styles.payText, paymentMethod === m && styles.payTextActive]}>
+                      {m.toUpperCase()}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+                <TextInput
+                  style={styles.promoInput}
+                  placeholder="Promo"
+                  placeholderTextColor={COLORS.textDim}
+                  autoCapitalize="characters"
+                  value={couponCode}
+                  onChangeText={setCouponCode}
+                  onSubmitEditing={() => pickup && dropoff && void computeRouteAndFares(pickup, dropoff, couponCode)}
+                />
+              </View>
+
+              <TouchableOpacity
+                style={styles.confirmBtn}
+                onPress={handleConfirmBooking}
+                disabled={bookingLoading}
+              >
+                {bookingLoading ? (
+                  <ActivityIndicator color={COLORS.primaryText} />
+                ) : (
+                  <Text style={styles.confirmText}>
+                    {isGuest
+                      ? `Sign In to Book · ₹${selectedEstimate?.final_fare.toFixed(0) ?? ""}`
+                      : `Confirm ${selectedEstimate?.vehicle_category.name ?? "Ride"} · ₹${selectedEstimate?.final_fare.toFixed(0) ?? ""}`}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </>
+          )}
+        </ScrollView>
+      </View>
+
+      <Modal visible={authModalOpen} animationType="slide" onRequestClose={() => setAuthModalOpen(false)}>
+        <AuthScreen
+          role="customer"
+          onBack={() => setAuthModalOpen(false)}
+          onSuccess={() => setAuthModalOpen(false)}
+        />
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: COLORS.bg },
+  guestPill: {
+    position: "absolute",
+    top: 52,
+    left: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(17, 21, 32, 0.92)",
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: RADIUS.full,
+  },
+  guestPillText: { color: COLORS.text, fontSize: 12, fontWeight: "700" },
+  sheet: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    maxHeight: "58%",
+    backgroundColor: COLORS.surface,
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
+    borderTopWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACING.lg,
+  },
+  aiBox: { flexDirection: "row", gap: 8, marginBottom: 10 },
+  aiInput: {
+    flex: 1,
+    height: 40,
+    backgroundColor: COLORS.surfaceElevated,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: "rgba(250, 204, 21, 0.3)",
+    paddingHorizontal: 12,
+    color: COLORS.text,
+    fontSize: 12,
+  },
+  aiBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  aiSummary: { fontSize: 12, color: COLORS.success, marginBottom: 10 },
+  inputsWrap: { gap: 8 },
+  inputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: COLORS.surfaceElevated,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 12,
+    height: 44,
+  },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  locInput: { flex: 1, color: COLORS.text, fontSize: 14 },
+  suggestionsBox: {
+    marginTop: 8,
+    backgroundColor: COLORS.bg,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  suggestionItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  suggestionTitle: { color: COLORS.text, fontSize: 13, fontWeight: "700" },
+  suggestionSub: { color: COLORS.textMuted, fontSize: 11, marginTop: 2 },
+  loadingRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 },
+  loadingText: { color: COLORS.textMuted, fontSize: 13 },
+  catScroll: { marginTop: 12 },
+  catCard: {
+    width: 128,
+    padding: 12,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginRight: 10,
+    gap: 4,
+  },
+  catCardSelected: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  catName: { color: COLORS.text, fontSize: 13, fontWeight: "700", marginTop: 4 },
+  catFare: { color: COLORS.primary, fontSize: 16, fontWeight: "900" },
+  catMeta: { color: COLORS.textMuted, fontSize: 11 },
+  payRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 },
+  payPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  payPillActive: { borderColor: COLORS.success, backgroundColor: COLORS.successBg },
+  payText: { color: COLORS.textMuted, fontSize: 11, fontWeight: "700" },
+  payTextActive: { color: COLORS.success },
+  promoInput: {
+    flex: 1,
+    height: 36,
+    backgroundColor: COLORS.surfaceElevated,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 10,
+    color: COLORS.text,
+    fontSize: 12,
+  },
+  confirmBtn: {
+    marginTop: 12,
+    height: 50,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  confirmText: { color: COLORS.primaryText, fontSize: 15, fontWeight: "800" },
+});
