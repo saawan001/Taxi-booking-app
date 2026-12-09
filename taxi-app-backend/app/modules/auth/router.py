@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
+from fastapi.responses import HTMLResponse
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
@@ -72,6 +73,45 @@ def login(payload: AuthLoginRequest, db: Session = Depends(get_db)):
 )
 async def google_login(payload: GoogleAuthRequest, db: Session = Depends(get_db)):
     return await auth_service.google_auth_login(db, payload)
+
+
+@router.get(
+    "/google/mobile-callback",
+    response_class=HTMLResponse,
+    include_in_schema=False,
+)
+def google_mobile_callback(
+    code: str | None = Query(default=None),
+    state: str | None = Query(default=None),
+    error: str | None = Query(default=None),
+):
+    """Bounce Google OAuth callback back to Expo Go / standalone mobile deep link."""
+    import json
+    from urllib.parse import urlencode
+
+    target = state if state and state.startswith(("exp://", "exps://", "rydr://")) else "rydr://google-auth"
+    params = {}
+    if code:
+        params["code"] = code
+    if error:
+        params["error"] = error
+    sep = "&" if "?" in target else "?"
+    deep_link = f"{target}{sep}{urlencode(params)}" if params else target
+    safe_link = json.dumps(deep_link)
+
+    return HTMLResponse(
+        f"""<!doctype html>
+<html>
+  <head><meta charset="utf-8"><title>Returning to Rydr...</title></head>
+  <body style="background:#09090b;color:#f4f4f5;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0">
+    <div style="text-align:center">
+      <p>Returning to Rydr app...</p>
+      <a href={safe_link} style="color:#facc15;font-weight:bold">Tap here if not redirected</a>
+    </div>
+    <script>window.location.replace({safe_link});</script>
+  </body>
+</html>"""
+    )
 
 
 @router.post(

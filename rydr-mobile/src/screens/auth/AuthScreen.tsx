@@ -14,9 +14,10 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import * as Google from "expo-auth-session/providers/google";
+import * as AuthSession from "expo-auth-session";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
+import { API_BASE_URL } from "../../constants/config";
 import { COLORS, RADIUS, SPACING } from "../../constants/theme";
 import { LANGUAGE_OPTIONS } from "../../i18n/translations";
 import { getApiErrorMessage } from "../../services/api";
@@ -82,49 +83,59 @@ export function AuthScreen({ role, onBack, onSuccess }: AuthScreenProps) {
   const [rememberMe, setRememberMe] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  const hasGoogleConfig = Boolean(
-    GOOGLE_WEB_CLIENT_ID ||
-      (Platform.OS === "android" && GOOGLE_ANDROID_CLIENT_ID) ||
-      (Platform.OS === "ios" && GOOGLE_IOS_CLIENT_ID)
-  );
+  const handleGoogleSignIn = async () => {
+    setLoading(true);
+    try {
+      const returnUrl = AuthSession.makeRedirectUri({ path: "google-auth" });
+      const callbackUrl = `${API_BASE_URL.replace(/\/$/, "")}/api/auth/google/mobile-callback`;
+      const authUrl =
+        "https://accounts.google.com/o/oauth2/v2/auth?" +
+        new URLSearchParams({
+          client_id: GOOGLE_WEB_CLIENT_ID,
+          redirect_uri: callbackUrl,
+          response_type: "code",
+          scope: "openid email profile",
+          prompt: "select_account",
+          state: returnUrl,
+        }).toString();
 
-  const [googleRequest, googleResponse, promptGoogleAsync] = Google.useAuthRequest({
-    webClientId: GOOGLE_WEB_CLIENT_ID || "UNCONFIGURED_WEB_CLIENT_ID",
-    androidClientId: GOOGLE_ANDROID_CLIENT_ID || GOOGLE_WEB_CLIENT_ID || "UNCONFIGURED_ANDROID_CLIENT_ID",
-    iosClientId: GOOGLE_IOS_CLIENT_ID || GOOGLE_WEB_CLIENT_ID || "UNCONFIGURED_IOS_CLIENT_ID",
-  });
-
-  useEffect(() => {
-    if (googleResponse?.type !== "success") return;
-    const idToken = googleResponse.authentication?.idToken ?? googleResponse.params?.id_token;
-    const accessToken = googleResponse.authentication?.accessToken;
-    if (!idToken && !accessToken) return;
-
-    (async () => {
-      setLoading(true);
-      try {
-        const res = await authApi.googleLogin({
-          credential: idToken,
-          access_token: accessToken,
-          role,
-        });
-        const data = unwrapAuthPayload(res.data);
-        if (!data?.access_token || !data?.user) {
-          throw new Error("Invalid Google login response from server.");
-        }
-        await setAuth({
-          user: mapApiUser(data.user),
-          accessToken: data.access_token,
-          refreshToken: data.refresh_token ?? null,
-        });
-        onSuccess?.();
-      } catch (err) {
-        Alert.alert(t.authFailed, getApiErrorMessage(err));
-      } finally {
-        setLoading(false);
+      const result = await WebBrowser.openAuthSessionAsync(authUrl, returnUrl);
+      if (result.type !== "success" || !result.url) {
+        return;
       }
-    })();
-  }, [googleResponse, role, setAuth, onSuccess, t.authFailed]);
+
+      const queryPart = result.url.split("?")[1] ?? "";
+      const params = new URLSearchParams(queryPart);
+      const errParam = params.get("error");
+      if (errParam) {
+        throw new Error(`Google OAuth error: ${errParam}`);
+      }
+      const code = params.get("code");
+      if (!code) {
+        throw new Error("No authorization code returned from Google.");
+      }
+
+      const res = await authApi.googleLogin({
+        code,
+        redirect_uri: callbackUrl,
+        role,
+      });
+      const data = unwrapAuthPayload(res.data);
+      if (!data?.access_token || !data?.user) {
+        throw new Error("Invalid Google login response from server.");
+      }
+      await setAuth({
+        user: mapApiUser(data.user),
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token ?? null,
+      });
+      onSuccess?.();
+    } catch (err) {
+      Alert.alert(t.authFailed, getApiErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const isDriver = role === "rider";
   const selectedCountry = COUNTRY_CODES.find((c) => c.code === countryCode) ?? COUNTRY_CODES[0];
@@ -482,14 +493,8 @@ export function AuthScreen({ role, onBack, onSuccess }: AuthScreenProps) {
 
           <TouchableOpacity
             style={styles.googleBtn}
-            disabled={loading || (hasGoogleConfig && !googleRequest)}
-            onPress={() => {
-              if (!hasGoogleConfig) {
-                Alert.alert(t.googleNotConfiguredTitle, t.googleNotConfiguredBody);
-                return;
-              }
-              void promptGoogleAsync();
-            }}
+            disabled={loading}
+            onPress={() => void handleGoogleSignIn()}
           >
             <Ionicons name="logo-google" size={18} color="#EA4335" />
             <Text style={styles.googleText}>{t.continueWithGoogle}</Text>
