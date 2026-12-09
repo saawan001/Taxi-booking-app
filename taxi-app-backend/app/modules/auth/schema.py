@@ -97,12 +97,14 @@ class AuthLoginRequest(BaseModel):
 class GoogleAuthRequest(BaseModel):
     credential: Optional[str] = Field(default=None, min_length=10)
     access_token: Optional[str] = Field(default=None, min_length=10)
+    code: Optional[str] = Field(default=None, min_length=4)
+    redirect_uri: Optional[str] = Field(default=None)
     role: Optional[Union[str, int]] = Field(default="customer")
 
     @model_validator(mode="after")
     def check_token_present(self):
-        if not self.credential and not self.access_token:
-            raise ValueError("Provide either Google credential (ID token) or access_token")
+        if not self.credential and not self.access_token and not self.code:
+            raise ValueError("Provide Google credential, access_token, or authorization code")
         return self
 
 

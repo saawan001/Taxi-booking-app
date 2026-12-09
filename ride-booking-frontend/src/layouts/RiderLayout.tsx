@@ -16,30 +16,33 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { LanguageSwitcher } from "@/components/common/LanguageSwitcher";
 import { NotificationBell } from "@/components/common/NotificationBell";
 import { SafetyComingSoonModal } from "@/components/common/SafetyComingSoonModal";
 import { SignOutModal } from "@/components/common/SignOutModal";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useRealtimeConnection, useWebSocketEvent } from "@/hooks/useWebSocket";
+import { useLanguageStore, WEB_NAV_COPY } from "@/store/languageStore";
 import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
-const RIDER_NAV = [
-  { to: "/rider/dashboard", label: "Home", icon: LayoutDashboard },
-  { to: "/rider/requests", label: "Requests", icon: Radio },
-  { to: "/rider/active-ride", label: "Active", icon: Navigation },
-  { to: "/rider/earnings", label: "Earnings", icon: Wallet },
-  { to: "/rider/rewards", label: "Rewards", icon: Award },
-  { to: "/rider/history", label: "History", icon: History },
-  { to: "/rider/vehicles", label: "Vehicles", icon: Car },
-  { to: "/rider/documents", label: "Docs", icon: FileText },
-  { to: "/rider/notifications", label: "Alerts", icon: Bell },
-  { to: "/rider/profile", label: "Profile", icon: User },
-];
-
 export function RiderLayout() {
   const { user } = useAuth();
+  const language = useLanguageStore((s) => s.language);
+  const tNav = WEB_NAV_COPY[language];
+  const riderNav = [
+    { to: "/rider/dashboard", label: tNav.home, icon: LayoutDashboard },
+    { to: "/rider/requests", label: tNav.requests, icon: Radio },
+    { to: "/rider/active-ride", label: tNav.active, icon: Navigation },
+    { to: "/rider/earnings", label: tNav.earnings, icon: Wallet },
+    { to: "/rider/rewards", label: tNav.rewards, icon: Award },
+    { to: "/rider/history", label: tNav.history, icon: History },
+    { to: "/rider/vehicles", label: tNav.vehicles, icon: Car },
+    { to: "/rider/documents", label: tNav.docs, icon: FileText },
+    { to: "/rider/notifications", label: tNav.alerts, icon: Bell },
+    { to: "/rider/profile", label: tNav.profile, icon: User },
+  ];
   const [signOutOpen, setSignOutOpen] = useState(false);
   const [safetyOpen, setSafetyOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -81,7 +84,7 @@ export function RiderLayout() {
           </Link>
 
           <nav className="hidden items-center gap-1 lg:flex">
-            {RIDER_NAV.map((item) => (
+            {riderNav.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -100,6 +103,7 @@ export function RiderLayout() {
           </nav>
 
           <div className="flex items-center gap-2">
+            <LanguageSwitcher />
             <Button
               variant="outline"
               size="sm"
@@ -107,7 +111,7 @@ export function RiderLayout() {
               onClick={() => setSafetyOpen(true)}
             >
               <ShieldAlert className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Safety &amp; SOS</span>
+              <span className="hidden sm:inline">{tNav.safetySos}</span>
             </Button>
             <span className="hidden text-xs text-neutral-300 sm:inline">
               {user?.full_name || user?.email}
@@ -143,7 +147,7 @@ export function RiderLayout() {
             </button>
           </div>
           <div className="grid grid-cols-3 gap-2">
-            {RIDER_NAV.slice(4).map((item) => {
+            {riderNav.slice(4).map((item) => {
               const Icon = item.icon;
               return (
                 <NavLink
@@ -168,7 +172,7 @@ export function RiderLayout() {
 
       {/* Mobile-first bottom navigation */}
       <nav className="fixed bottom-0 left-0 right-0 z-30 flex items-center justify-around border-t border-white/10 bg-[#0f131d]/95 px-1 py-1.5 backdrop-blur-lg lg:hidden">
-        {RIDER_NAV.slice(0, 4).map((item) => {
+        {riderNav.slice(0, 4).map((item) => {
           const Icon = item.icon;
           return (
             <NavLink

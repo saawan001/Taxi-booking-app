@@ -50,6 +50,12 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str = ""
     GROQ_MODEL: str = "llama-3.1-8b-instant"
 
+    # Google OAuth 2.0 (keep GOOGLE_CLIENT_SECRET on backend only)
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: str = ""
+    GOOGLE_ANDROID_CLIENT_ID: str = ""
+    GOOGLE_IOS_CLIENT_ID: str = ""
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @property

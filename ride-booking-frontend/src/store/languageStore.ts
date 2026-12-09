@@ -77,6 +77,90 @@ export const AUTH_COPY: Record<
   },
 };
 
+export interface WebNavTranslations {
+  bookRide: string;
+  dashboard: string;
+  myRides: string;
+  payments: string;
+  alerts: string;
+  support: string;
+  profile: string;
+  home: string;
+  requests: string;
+  active: string;
+  earnings: string;
+  rewards: string;
+  history: string;
+  vehicles: string;
+  docs: string;
+  safetySos: string;
+  signOut: string;
+  driverBadge: string;
+}
+
+export const WEB_NAV_COPY: Record<AppLanguage, WebNavTranslations> = {
+  en: {
+    bookRide: "Book Ride",
+    dashboard: "Dashboard",
+    myRides: "My Rides",
+    payments: "Payments",
+    alerts: "Alerts",
+    support: "Support",
+    profile: "Profile",
+    home: "Home",
+    requests: "Requests",
+    active: "Active",
+    earnings: "Earnings",
+    rewards: "Rewards",
+    history: "History",
+    vehicles: "Vehicles",
+    docs: "Docs",
+    safetySos: "Safety & SOS",
+    signOut: "Sign out",
+    driverBadge: "Driver",
+  },
+  hi: {
+    bookRide: "राइड बुक करें",
+    dashboard: "डैशबोर्ड",
+    myRides: "मेरी राइड्स",
+    payments: "भुगतान",
+    alerts: "अलर्ट्स",
+    support: "सहायता",
+    profile: "प्रोफ़ाइल",
+    home: "होम",
+    requests: "अनुरोध",
+    active: "सक्रिय",
+    earnings: "कमाई",
+    rewards: "इनाम",
+    history: "इतिहास",
+    vehicles: "वाहन",
+    docs: "दस्तावेज़",
+    safetySos: "सुरक्षा और SOS",
+    signOut: "साइन आउट",
+    driverBadge: "ड्राइवर",
+  },
+  pa: {
+    bookRide: "ਰਾਈਡ ਬੁੱਕ ਕਰੋ",
+    dashboard: "ਡੈਸ਼ਬੋਰਡ",
+    myRides: "ਮੇਰੀਆਂ ਰਾਈਡਜ਼",
+    payments: "ਭੁਗਤਾਨ",
+    alerts: "ਅਲਰਟ",
+    support: "ਸਹਾਇਤਾ",
+    profile: "ਪ੍ਰੋਫ਼ਾਈਲ",
+    home: "ਹੋਮ",
+    requests: "ਬੇਨਤੀਆਂ",
+    active: "ਸਰਗਰਮ",
+    earnings: "ਕਮਾਈ",
+    rewards: "ਇਨਾਮ",
+    history: "ਇਤਿਹਾਸ",
+    vehicles: "ਵਾਹਨ",
+    docs: "ਦਸਤਾਵੇਜ਼",
+    safetySos: "ਸੁਰੱਖਿਆ ਅਤੇ SOS",
+    signOut: "ਸਾਈਨ ਆਊਟ",
+    driverBadge: "ਡਰਾਈਵਰ",
+  },
+};
+
 const STORAGE_KEY = "rydr_language";
 
 function readInitialLanguage(): AppLanguage {

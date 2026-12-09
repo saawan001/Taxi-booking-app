@@ -13,27 +13,30 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
+import { LanguageSwitcher } from "@/components/common/LanguageSwitcher";
 import { NotificationBell } from "@/components/common/NotificationBell";
 import { SafetyComingSoonModal } from "@/components/common/SafetyComingSoonModal";
 import { SignOutModal } from "@/components/common/SignOutModal";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useRealtimeConnection, useWebSocketEvent } from "@/hooks/useWebSocket";
+import { useLanguageStore, WEB_NAV_COPY } from "@/store/languageStore";
 import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
-const NAV_ITEMS = [
-  { to: "/customer/book-ride", label: "Book Ride", icon: MapPin },
-  { to: "/customer/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/customer/my-rides", label: "My Rides", icon: Car },
-  { to: "/customer/payments", label: "Payments", icon: CreditCard },
-  { to: "/customer/notifications", label: "Alerts", icon: Bell },
-  { to: "/customer/support", label: "Support", icon: HelpCircle },
-  { to: "/customer/profile", label: "Profile", icon: User },
-];
-
 export function CustomerLayout() {
   const { user } = useAuth();
+  const language = useLanguageStore((s) => s.language);
+  const tNav = WEB_NAV_COPY[language];
+  const navItems = [
+    { to: "/customer/book-ride", label: tNav.bookRide, icon: MapPin },
+    { to: "/customer/dashboard", label: tNav.dashboard, icon: LayoutDashboard },
+    { to: "/customer/my-rides", label: tNav.myRides, icon: Car },
+    { to: "/customer/payments", label: tNav.payments, icon: CreditCard },
+    { to: "/customer/notifications", label: tNav.alerts, icon: Bell },
+    { to: "/customer/support", label: tNav.support, icon: HelpCircle },
+    { to: "/customer/profile", label: tNav.profile, icon: User },
+  ];
   const [mobileOpen, setMobileOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
   const [safetyOpen, setSafetyOpen] = useState(false);
@@ -74,7 +77,7 @@ export function CustomerLayout() {
             </Link>
 
             <nav className="hidden items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] p-1 md:flex">
-              {NAV_ITEMS.map((item) => (
+              {navItems.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
@@ -94,6 +97,7 @@ export function CustomerLayout() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <LanguageSwitcher />
             <Button
               variant="outline"
               size="sm"
@@ -101,7 +105,7 @@ export function CustomerLayout() {
               onClick={() => setSafetyOpen(true)}
             >
               <ShieldAlert className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Safety &amp; SOS</span>
+              <span className="hidden sm:inline">{tNav.safetySos}</span>
             </Button>
             <span className="hidden text-sm font-medium text-zinc-300 sm:inline">
               {user?.full_name || user?.email}
@@ -113,7 +117,7 @@ export function CustomerLayout() {
               onClick={() => setSignOutOpen(true)}
             >
               <LogOut className="h-4 w-4" />
-              Sign out
+              {tNav.signOut}
             </Button>
             <button
               type="button"
@@ -130,7 +134,7 @@ export function CustomerLayout() {
         {mobileOpen && (
           <div className="border-t border-white/10 bg-[#09090B] px-4 py-3 md:hidden">
             <nav className="flex flex-col gap-1">
-              {NAV_ITEMS.map((item) => {
+              {navItems.map((item) => {
                 const Icon = item.icon;
                 return (
                   <NavLink

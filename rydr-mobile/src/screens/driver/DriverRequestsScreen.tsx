@@ -16,9 +16,11 @@ import { getApiErrorMessage } from "../../services/api";
 import { bookingApi, driverApi } from "../../services/endpoints";
 import { playNotificationTone } from "../../services/notificationSound";
 import { mobileSocket } from "../../services/websocket";
+import { useT } from "../../store/languageStore";
 import type { Booking } from "../../types";
 
 export function DriverRequestsScreen({ onAccepted }: { onAccepted: () => void }) {
+  const t = useT();
   const [requests, setRequests] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -68,7 +70,7 @@ export function DriverRequestsScreen({ onAccepted }: { onAccepted: () => void })
     try {
       await bookingApi.accept(id);
       void playNotificationTone("booking_confirmed");
-      Alert.alert("Ride Accepted", "Navigate to pickup location.");
+      Alert.alert(t.rideAcceptedTitle, t.rideAcceptedBody);
       onAccepted();
     } catch (err) {
       Alert.alert("Could not accept", getApiErrorMessage(err));
@@ -92,7 +94,7 @@ export function DriverRequestsScreen({ onAccepted }: { onAccepted: () => void })
 
   return (
     <SafeAreaView style={styles.safe}>
-      <Text style={styles.header}>Ride Requests</Text>
+      <Text style={styles.header}>{t.rideRequests}</Text>
       {loading ? (
         <ActivityIndicator color={COLORS.primary} style={{ marginTop: 40 }} />
       ) : (
@@ -111,7 +113,7 @@ export function DriverRequestsScreen({ onAccepted }: { onAccepted: () => void })
           }
           contentContainerStyle={styles.list}
           ListEmptyComponent={
-            <Text style={styles.empty}>No open ride requests right now. Pull to refresh.</Text>
+            <Text style={styles.empty}>{t.noRequests}</Text>
           }
           renderItem={({ item }) => (
             <View style={styles.card}>
@@ -131,7 +133,7 @@ export function DriverRequestsScreen({ onAccepted }: { onAccepted: () => void })
                   onPress={() => void handleReject(item.id)}
                   disabled={actingId === item.id}
                 >
-                  <Text style={styles.declineText}>Decline</Text>
+                  <Text style={styles.declineText}>{t.decline}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.acceptBtn}
@@ -139,7 +141,7 @@ export function DriverRequestsScreen({ onAccepted }: { onAccepted: () => void })
                   disabled={actingId === item.id}
                 >
                   <Text style={styles.acceptText}>
-                    {actingId === item.id ? "..." : "Accept Ride"}
+                    {actingId === item.id ? "..." : t.acceptRide}
                   </Text>
                 </TouchableOpacity>
               </View>

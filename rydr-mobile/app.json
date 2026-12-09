@@ -2,6 +2,7 @@
   "expo": {
     "name": "Rydr",
     "slug": "rydr-mobile",
+    "scheme": "rydr",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -36,7 +37,8 @@
           "locationWhenInUsePermission": "Allow Rydr to access your location for pickup detection and live ride tracking."
         }
       ],
-      "expo-audio"
+      "expo-audio",
+      "expo-web-browser"
     ]
   }
 }

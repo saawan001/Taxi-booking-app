@@ -22,6 +22,7 @@ import { bookingApi, locationApi } from "../../services/endpoints";
 import { playNotificationTone } from "../../services/notificationSound";
 import { useAuthStore } from "../../store/authStore";
 import { useBookingStore } from "../../store/bookingStore";
+import { useT } from "../../store/languageStore";
 import type { PlaceSuggestion, SharedFarePreviewResponse } from "../../types";
 import { AuthScreen } from "../auth/AuthScreen";
 
@@ -70,6 +71,7 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
 
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
+  const t = useT();
   const { containerRef, keyboardOverlap, isKeyboardVisible } = useKeyboardInset();
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const sectionYRef = useRef<{ ai: number; inputs: number; dropoff: number; promo: number }>({
@@ -294,7 +296,7 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
             onPress={() => setAuthModalOpen(true)}
           >
             <Ionicons name="person-circle" size={16} color={COLORS.primary} />
-            <Text style={styles.guestPillText}>Guest Mode · Sign In</Text>
+            <Text style={styles.guestPillText}>{t.guestSignInPill}</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -315,7 +317,7 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
           >
             <TextInput
               style={styles.aiInput}
-              placeholder="Ask AI: From Railway Station to Model Town under ₹150"
+              placeholder={t.aiPlaceholder}
               placeholderTextColor={COLORS.textDim}
               value={aiPrompt}
               onChangeText={setAiPrompt}
@@ -341,7 +343,7 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
               <View style={[styles.dot, { backgroundColor: COLORS.primary }]} />
               <TextInput
                 style={styles.locInput}
-                placeholder="Pickup location"
+                placeholder={t.pickupPlaceholder}
                 placeholderTextColor={COLORS.textDim}
                 value={pickupQuery}
                 onChangeText={(t) => void searchPlaces(t, "pickup")}
@@ -360,7 +362,7 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
               <View style={[styles.dot, { backgroundColor: COLORS.success }]} />
               <TextInput
                 style={styles.locInput}
-                placeholder="Where to?"
+                placeholder={t.dropoffPlaceholder}
                 placeholderTextColor={COLORS.textDim}
                 value={dropoffQuery}
                 onChangeText={(t) => void searchPlaces(t, "dropoff")}
@@ -397,7 +399,7 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
           {calculating && (
             <View style={styles.loadingRow}>
               <ActivityIndicator color={COLORS.primary} />
-              <Text style={styles.loadingText}>Calculating route &amp; fares...</Text>
+              <Text style={styles.loadingText}>{t.calculatingRoute}</Text>
             </View>
           )}
 
@@ -435,7 +437,7 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
                 <View style={styles.shareHeaderRow}>
                   <View style={styles.shareTitleRow}>
                     <Ionicons name="people" size={15} color={COLORS.primary} />
-                    <Text style={styles.shareTitle}>Ride Mode &amp; Fare Split</Text>
+                    <Text style={styles.shareTitle}>{t.rideModeTitle}</Text>
                   </View>
                   <View style={styles.shareToggleRow}>
                     <TouchableOpacity
@@ -443,7 +445,7 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
                       onPress={() => setIsShared(false)}
                     >
                       <Text style={[styles.sharePillText, !isShared && styles.sharePillTextActive]}>
-                        Solo
+                        {t.soloMode}
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -451,7 +453,7 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
                       onPress={() => setIsShared(true)}
                     >
                       <Text style={[styles.sharePillText, isShared && styles.sharePillTextActive]}>
-                        Share &amp; Split
+                        {t.shareMode}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -573,8 +575,8 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
                 ) : (
                   <Text style={styles.confirmText}>
                     {isGuest
-                      ? `Sign In to Book · ₹${selectedEstimate?.final_fare.toFixed(0) ?? ""}`
-                      : `Confirm ${selectedEstimate?.vehicle_category.name ?? "Ride"} · ₹${selectedEstimate?.final_fare.toFixed(0) ?? ""}`}
+                      ? `${t.signInToBook} · ₹${selectedEstimate?.final_fare.toFixed(0) ?? ""}`
+                      : `${t.confirmRide} ${selectedEstimate?.vehicle_category.name ?? ""} · ₹${selectedEstimate?.final_fare.toFixed(0) ?? ""}`}
                   </Text>
                 )}
               </TouchableOpacity>

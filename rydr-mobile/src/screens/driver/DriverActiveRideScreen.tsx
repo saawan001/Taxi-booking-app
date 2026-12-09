@@ -25,9 +25,11 @@ import { getApiErrorMessage } from "../../services/api";
 import { bookingApi, driverApi } from "../../services/endpoints";
 import { playNotificationTone, playToneForBookingStatus } from "../../services/notificationSound";
 import { mobileSocket } from "../../services/websocket";
+import { useT } from "../../store/languageStore";
 import type { Booking, SharedRideGroupSummary } from "../../types";
 
 export function DriverActiveRideScreen() {
+  const t = useT();
   const [ride, setRide] = useState<Booking | null>(null);
   const [loading, setLoading] = useState(true);
   const [driverCoords, setDriverCoords] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -101,7 +103,7 @@ export function DriverActiveRideScreen() {
   const handleStatus = async (nextStatus: string) => {
     if (!ride) return;
     if (nextStatus === "in_progress" && otp.trim().length !== 4) {
-      Alert.alert("OTP Required", "Enter the passenger's 4-digit ride OTP to start.");
+      Alert.alert(t.otpRequiredTitle, t.otpRequiredBody);
       return;
     }
     setActing(true);
@@ -145,10 +147,10 @@ export function DriverActiveRideScreen() {
     return (
       <SafeAreaView style={styles.center}>
         <Ionicons name="car-outline" size={44} color={COLORS.textDim} />
-        <Text style={styles.emptyTitle}>No Active Ride</Text>
-        <Text style={styles.emptySub}>Accept a ride from the Requests tab to start driving.</Text>
+        <Text style={styles.emptyTitle}>{t.noActiveRide}</Text>
+        <Text style={styles.emptySub}>{t.noActiveRideSub}</Text>
         <TouchableOpacity style={styles.refreshBtn} onPress={() => void loadActive()}>
-          <Text style={styles.refreshText}>Refresh</Text>
+          <Text style={styles.refreshText}>{t.refresh}</Text>
         </TouchableOpacity>
       </SafeAreaView>
     );
@@ -172,7 +174,7 @@ export function DriverActiveRideScreen() {
           onPress={openMapsNavigation}
         >
           <Ionicons name="navigate" size={18} color={COLORS.primaryText} />
-          <Text style={styles.navText}>Navigate</Text>
+          <Text style={styles.navText}>{t.navigate}</Text>
         </TouchableOpacity>
       </View>
 
@@ -210,7 +212,7 @@ export function DriverActiveRideScreen() {
             onPress={() => void handleStatus("arrived")}
             disabled={acting}
           >
-            <Text style={styles.actionText}>Mark Arrived at Pickup</Text>
+            <Text style={styles.actionText}>{t.markArrived}</Text>
           </TouchableOpacity>
         )}
 
@@ -230,7 +232,7 @@ export function DriverActiveRideScreen() {
               onPress={() => void handleStatus("in_progress")}
               disabled={acting}
             >
-              <Text style={styles.actionText}>Start Ride</Text>
+              <Text style={styles.actionText}>{t.startRide}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -241,7 +243,7 @@ export function DriverActiveRideScreen() {
             onPress={() => void handleStatus("completed")}
             disabled={acting}
           >
-            <Text style={styles.actionText}>Complete Trip</Text>
+            <Text style={styles.actionText}>{t.completeTrip}</Text>
           </TouchableOpacity>
         )}
         </ScrollView>

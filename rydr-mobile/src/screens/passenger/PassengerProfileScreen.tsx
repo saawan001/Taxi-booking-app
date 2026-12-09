@@ -8,9 +8,11 @@ import {
   View,
 } from "react-native";
 import { COLORS, RADIUS, SPACING } from "../../constants/theme";
+import { LANGUAGE_OPTIONS } from "../../i18n/translations";
 import { userApi } from "../../services/endpoints";
 import { mobileSocket } from "../../services/websocket";
 import { useAuthStore } from "../../store/authStore";
+import { useLanguageStore, useT } from "../../store/languageStore";
 import type { AppNotification } from "../../types";
 
 interface PassengerProfileScreenProps {
@@ -21,6 +23,8 @@ interface PassengerProfileScreenProps {
 export function PassengerProfileScreen({ onSignInPress, onSwitchPortal }: PassengerProfileScreenProps) {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
+  const { language, setLanguage } = useLanguageStore();
+  const t = useT();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
 
   const loadNotifications = useCallback(async () => {
@@ -50,7 +54,7 @@ export function PassengerProfileScreen({ onSignInPress, onSwitchPortal }: Passen
           <Text style={styles.meta}>{user.email}</Text>
           <Text style={styles.meta}>{user.phone}</Text>
           <TouchableOpacity style={styles.logoutBtn} onPress={() => void logout()}>
-            <Text style={styles.logoutText}>Sign Out</Text>
+            <Text style={styles.logoutText}>{t.signOut}</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -58,13 +62,31 @@ export function PassengerProfileScreen({ onSignInPress, onSwitchPortal }: Passen
           <Text style={styles.name}>Guest Explorer</Text>
           <Text style={styles.meta}>Sign in to book rides, manage wallet, and receive alerts.</Text>
           <TouchableOpacity style={styles.signInBtn} onPress={onSignInPress}>
-            <Text style={styles.signInText}>Sign In / Sign Up</Text>
+            <Text style={styles.signInText}>{t.signIn} / {t.signUp}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.switchBtn} onPress={onSwitchPortal}>
-            <Text style={styles.switchText}>Switch to Driver Portal</Text>
+            <Text style={styles.switchText}>{t.switchToDriver}</Text>
           </TouchableOpacity>
         </View>
       )}
+
+      <View style={styles.langCard}>
+        <Text style={styles.langTitle}>{t.languageTitle}</Text>
+        <Text style={styles.langSub}>{t.languageSub}</Text>
+        <View style={styles.langRow}>
+          {LANGUAGE_OPTIONS.map((opt) => (
+            <TouchableOpacity
+              key={opt.code}
+              style={[styles.langBtn, language === opt.code && styles.langBtnActive]}
+              onPress={() => void setLanguage(opt.code)}
+            >
+              <Text style={[styles.langBtnText, language === opt.code && styles.langBtnTextActive]}>
+                {opt.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
 
       <Text style={styles.sectionTitle}>Notifications</Text>
       <FlatList
@@ -124,6 +146,31 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   switchText: { color: COLORS.text, fontWeight: "600", fontSize: 13 },
+  langCard: {
+    marginHorizontal: SPACING.lg,
+    marginBottom: SPACING.md,
+    padding: SPACING.md,
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    gap: 6,
+  },
+  langTitle: { color: COLORS.text, fontSize: 14, fontWeight: "700" },
+  langSub: { color: COLORS.textMuted, fontSize: 11 },
+  langRow: { flexDirection: "row", gap: 8, marginTop: 4 },
+  langBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: "center",
+  },
+  langBtnActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  langBtnText: { color: COLORS.textMuted, fontSize: 12, fontWeight: "700" },
+  langBtnTextActive: { color: COLORS.primaryText },
   sectionTitle: { color: COLORS.text, fontSize: 16, fontWeight: "800", paddingHorizontal: SPACING.lg, marginBottom: 8 },
   list: { paddingHorizontal: SPACING.lg, gap: 8 },
   notifCard: {

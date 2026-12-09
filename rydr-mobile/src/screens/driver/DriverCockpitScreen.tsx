@@ -16,10 +16,12 @@ import { COLORS, RADIUS, SPACING } from "../../constants/theme";
 import { getApiErrorMessage } from "../../services/api";
 import { driverApi } from "../../services/endpoints";
 import { useAuthStore } from "../../store/authStore";
+import { useT } from "../../store/languageStore";
 import type { DriverEarnings, User } from "../../types";
 
 export function DriverCockpitScreen({ onOpenRequests }: { onOpenRequests: () => void }) {
   const logout = useAuthStore((s) => s.logout);
+  const t = useT();
   const [profile, setProfile] = useState<User | null>(null);
   const [earnings, setEarnings] = useState<DriverEarnings | null>(null);
   const [loading, setLoading] = useState(true);
@@ -89,7 +91,7 @@ export function DriverCockpitScreen({ onOpenRequests }: { onOpenRequests: () => 
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.headerRow}>
           <View>
-            <Text style={styles.brand}>DRIVER COCKPIT</Text>
+            <Text style={styles.brand}>{t.driverCockpit}</Text>
             <Text style={styles.name}>{profile?.full_name || "Driver Partner"}</Text>
           </View>
           <TouchableOpacity style={styles.logoutChip} onPress={() => void logout()}>
@@ -107,7 +109,7 @@ export function DriverCockpitScreen({ onOpenRequests }: { onOpenRequests: () => 
                 ]}
               />
               <Text style={styles.dutyTitle}>
-                {profile?.is_online ? "Online · Ready for Rides" : "Offline"}
+                {profile?.is_online ? t.onlineReady : t.offline}
               </Text>
             </View>
             <Text style={styles.dutySub}>
@@ -144,7 +146,7 @@ export function DriverCockpitScreen({ onOpenRequests }: { onOpenRequests: () => 
 
         <TouchableOpacity style={styles.ctaBtn} onPress={onOpenRequests}>
           <Ionicons name="radio" size={20} color={COLORS.primaryText} />
-          <Text style={styles.ctaText}>View Incoming Ride Requests</Text>
+          <Text style={styles.ctaText}>{t.viewRequests}</Text>
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>

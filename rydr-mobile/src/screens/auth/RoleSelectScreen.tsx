@@ -1,6 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { COLORS, RADIUS, SPACING } from "../../constants/theme";
+import { LANGUAGE_OPTIONS } from "../../i18n/translations";
+import { useLanguageStore, useT } from "../../store/languageStore";
 
 interface RoleSelectScreenProps {
   onExploreAsGuest: () => void;
@@ -13,17 +15,33 @@ export function RoleSelectScreen({
   onSelectCustomerAuth,
   onSelectDriverAuth,
 }: RoleSelectScreenProps) {
+  const { language, setLanguage } = useLanguageStore();
+  const t = useT();
+
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.container}>
         <View style={styles.hero}>
-          <View style={styles.logoBadge}>
-            <Ionicons name="car-sport" size={26} color={COLORS.primaryText} />
+          <View style={styles.topRow}>
+            <View style={styles.logoBadge}>
+              <Ionicons name="car-sport" size={26} color={COLORS.primaryText} />
+            </View>
+            <View style={styles.langRow}>
+              {LANGUAGE_OPTIONS.map((opt) => (
+                <TouchableOpacity
+                  key={opt.code}
+                  style={[styles.langPill, language === opt.code && styles.langPillActive]}
+                  onPress={() => void setLanguage(opt.code)}
+                >
+                  <Text style={[styles.langText, language === opt.code && styles.langTextActive]}>
+                    {opt.short}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           </View>
           <Text style={styles.brand}>RYDR</Text>
-          <Text style={styles.tagline}>
-            Real-time city rides, upfront fares, and live GPS tracking.
-          </Text>
+          <Text style={styles.tagline}>{t.heroSub}</Text>
         </View>
 
         <View style={styles.cards}>
@@ -33,10 +51,8 @@ export function RoleSelectScreen({
                 <Ionicons name="navigate" size={20} color={COLORS.primaryText} />
               </View>
               <View style={styles.btnCopy}>
-                <Text style={styles.primaryBtnTitle}>Book a Ride as Guest</Text>
-                <Text style={styles.primaryBtnSub}>
-                  Check routes &amp; fares first — sign in only to confirm
-                </Text>
+                <Text style={styles.primaryBtnTitle}>{t.guestBtn}</Text>
+                <Text style={styles.primaryBtnSub}>{t.heroTitle}</Text>
               </View>
               <Ionicons name="arrow-forward" size={20} color={COLORS.primaryText} />
             </View>
@@ -48,8 +64,8 @@ export function RoleSelectScreen({
                 <Ionicons name="person" size={20} color={COLORS.primary} />
               </View>
               <View style={styles.btnCopy}>
-                <Text style={styles.cardTitle}>Passenger Sign In</Text>
-                <Text style={styles.cardSub}>Access saved places, wallet &amp; ride history</Text>
+                <Text style={styles.cardTitle}>{t.passengerBtn}</Text>
+                <Text style={styles.cardSub}>{t.passengerSub}</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
             </View>
@@ -61,8 +77,8 @@ export function RoleSelectScreen({
                 <Ionicons name="speedometer" size={20} color={COLORS.success} />
               </View>
               <View style={styles.btnCopy}>
-                <Text style={styles.cardTitle}>Driver Partner Portal</Text>
-                <Text style={styles.cardSub}>Go online, accept rides &amp; track daily earnings</Text>
+                <Text style={styles.cardTitle}>{t.driverBtn}</Text>
+                <Text style={styles.cardSub}>{t.driverSub}</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
             </View>
@@ -85,6 +101,35 @@ const styles = StyleSheet.create({
   },
   hero: {
     marginTop: 40,
+  },
+  topRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  langRow: {
+    flexDirection: "row",
+    gap: 6,
+  },
+  langPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  langPillActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  langText: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  langTextActive: {
+    color: COLORS.primaryText,
   },
   logoBadge: {
     width: 52,

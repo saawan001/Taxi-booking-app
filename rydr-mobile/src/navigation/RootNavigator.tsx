@@ -8,6 +8,7 @@ import { COLORS } from "../constants/theme";
 import { playNotificationTone, playToneForBookingStatus } from "../services/notificationSound";
 import { mobileSocket } from "../services/websocket";
 import { useAuthStore } from "../store/authStore";
+import { useLanguageStore, useT } from "../store/languageStore";
 import { AuthScreen } from "../screens/auth/AuthScreen";
 import { RoleSelectScreen } from "../screens/auth/RoleSelectScreen";
 import { DriverActiveRideScreen } from "../screens/driver/DriverActiveRideScreen";
@@ -44,6 +45,7 @@ function PassengerTabs({
   onOpenAuth: () => void;
   onSwitchToDriver: () => void;
 }) {
+  const t = useT();
   return (
     <Tab.Navigator
       screenOptions={{
@@ -59,6 +61,7 @@ function PassengerTabs({
       <Tab.Screen
         name="Book"
         options={{
+          tabBarLabel: t.tabBook,
           tabBarIcon: ({ color, size }) => <Ionicons name="map" size={size} color={color} />,
         }}
       >
@@ -67,6 +70,7 @@ function PassengerTabs({
       <Tab.Screen
         name="Rides"
         options={{
+          tabBarLabel: t.tabRides,
           tabBarIcon: ({ color, size }) => <Ionicons name="car" size={size} color={color} />,
         }}
       >
@@ -76,12 +80,14 @@ function PassengerTabs({
         name="Wallet"
         component={PassengerWalletScreen}
         options={{
+          tabBarLabel: t.tabWallet,
           tabBarIcon: ({ color, size }) => <Ionicons name="wallet" size={size} color={color} />,
         }}
       />
       <Tab.Screen
         name="Account"
         options={{
+          tabBarLabel: t.tabAccount,
           tabBarIcon: ({ color, size }) => <Ionicons name="person" size={size} color={color} />,
         }}
       >
@@ -97,6 +103,7 @@ function PassengerTabs({
 }
 
 function DriverTabs() {
+  const t = useT();
   return (
     <Tab.Navigator
       screenOptions={{
@@ -112,6 +119,7 @@ function DriverTabs() {
       <Tab.Screen
         name="Cockpit"
         options={{
+          tabBarLabel: t.tabCockpit,
           tabBarIcon: ({ color, size }) => <Ionicons name="speedometer" size={size} color={color} />,
         }}
       >
@@ -122,6 +130,7 @@ function DriverTabs() {
       <Tab.Screen
         name="Requests"
         options={{
+          tabBarLabel: t.tabRequests,
           tabBarIcon: ({ color, size }) => <Ionicons name="radio" size={size} color={color} />,
         }}
       >
@@ -133,6 +142,7 @@ function DriverTabs() {
         name="Active"
         component={DriverActiveRideScreen}
         options={{
+          tabBarLabel: t.tabActive,
           tabBarIcon: ({ color, size }) => <Ionicons name="navigate" size={size} color={color} />,
         }}
       />
@@ -140,6 +150,7 @@ function DriverTabs() {
         name="Earnings"
         component={DriverEarningsScreen}
         options={{
+          tabBarLabel: t.tabEarnings,
           tabBarIcon: ({ color, size }) => <Ionicons name="cash" size={size} color={color} />,
         }}
       />
@@ -149,6 +160,7 @@ function DriverTabs() {
 
 export function RootNavigator() {
   const { user, accessToken, hydrated, hydrate } = useAuthStore();
+  const hydrateLanguage = useLanguageStore((s) => s.hydrateLanguage);
   const [entryMode, setEntryMode] = useState<"welcome" | "guest" | "customerAuth" | "driverAuth">(
     "welcome"
   );
@@ -156,7 +168,8 @@ export function RootNavigator() {
 
   useEffect(() => {
     void hydrate();
-  }, [hydrate]);
+    void hydrateLanguage();
+  }, [hydrate, hydrateLanguage]);
 
   useEffect(() => {
     if (accessToken && user) {

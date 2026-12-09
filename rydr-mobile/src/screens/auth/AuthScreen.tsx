@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -14,59 +14,22 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import * as Google from "expo-auth-session/providers/google";
+import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
 import { COLORS, RADIUS, SPACING } from "../../constants/theme";
+import { LANGUAGE_OPTIONS } from "../../i18n/translations";
 import { getApiErrorMessage } from "../../services/api";
 import { authApi } from "../../services/endpoints";
 import { mapApiUser, useAuthStore } from "../../store/authStore";
+import { useLanguageStore, useT } from "../../store/languageStore";
 import type { UserRole } from "../../types";
 
-type MobileLang = "en" | "hi" | "pa";
+WebBrowser.maybeCompleteAuthSession();
 
-const MOBILE_COPY: Record<
-  MobileLang,
-  {
-    back: string;
-    signIn: string;
-    signUp: string;
-    rememberMe: string;
-    googleBtn: string;
-    terms: string;
-    privacy: string;
-    support: string;
-  }
-> = {
-  en: {
-    back: "Back to Home",
-    signIn: "Sign In",
-    signUp: "Sign Up",
-    rememberMe: "Keep me signed in",
-    googleBtn: "Continue with Google",
-    terms: "Terms",
-    privacy: "Privacy Policy",
-    support: "Contact Support",
-  },
-  hi: {
-    back: "होम पर वापस",
-    signIn: "साइन इन",
-    signUp: "साइन अप",
-    rememberMe: "मुझे साइन इन रखें",
-    googleBtn: "Google के साथ जारी रखें",
-    terms: "शर्तें",
-    privacy: "गोपनीयता नीति",
-    support: "सहायता",
-  },
-  pa: {
-    back: "ਹੋਮ 'ਤੇ ਵਾਪਸ",
-    signIn: "ਸਾਈਨ ਇਨ",
-    signUp: "ਸਾਈਨ ਅੱਪ",
-    rememberMe: "ਮੈਨੂੰ ਸਾਈਨ ਇਨ ਰੱਖੋ",
-    googleBtn: "Google ਨਾਲ ਜਾਰੀ ਰੱਖੋ",
-    terms: "ਸ਼ਰਤਾਂ",
-    privacy: "ਗੋਪਨੀਯਤਾ ਨੀਤੀ",
-    support: "ਸਹਾਇਤਾ",
-  },
-};
+const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? "";
+const GOOGLE_ANDROID_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID ?? "";
+const GOOGLE_IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? "";
 
 const COUNTRY_CODES = [
   { code: "+91", flag: "🇮🇳", name: "India" },
@@ -106,13 +69,57 @@ export function AuthScreen({ role, onBack, onSuccess }: AuthScreenProps) {
   const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
-  const [lang, setLang] = useState<MobileLang>("en");
+  const { language, setLanguage } = useLanguageStore();
+  const t = useT();
   const [countryCode, setCountryCode] = useState("+91");
   const [countryModalOpen, setCountryModalOpen] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  const t = MOBILE_COPY[lang];
+  const hasGoogleConfig = Boolean(
+    GOOGLE_WEB_CLIENT_ID ||
+      (Platform.OS === "android" && GOOGLE_ANDROID_CLIENT_ID) ||
+      (Platform.OS === "ios" && GOOGLE_IOS_CLIENT_ID)
+  );
+
+  const [googleRequest, googleResponse, promptGoogleAsync] = Google.useAuthRequest({
+    webClientId: GOOGLE_WEB_CLIENT_ID || "UNCONFIGURED_WEB_CLIENT_ID",
+    androidClientId: GOOGLE_ANDROID_CLIENT_ID || GOOGLE_WEB_CLIENT_ID || "UNCONFIGURED_ANDROID_CLIENT_ID",
+    iosClientId: GOOGLE_IOS_CLIENT_ID || GOOGLE_WEB_CLIENT_ID || "UNCONFIGURED_IOS_CLIENT_ID",
+  });
+
+  useEffect(() => {
+    if (googleResponse?.type !== "success") return;
+    const idToken = googleResponse.authentication?.idToken ?? googleResponse.params?.id_token;
+    const accessToken = googleResponse.authentication?.accessToken;
+    if (!idToken && !accessToken) return;
+
+    (async () => {
+      setLoading(true);
+      try {
+        const res = await authApi.googleLogin({
+          credential: idToken,
+          access_token: accessToken,
+          role,
+        });
+        const data = unwrapAuthPayload(res.data);
+        if (!data?.access_token || !data?.user) {
+          throw new Error("Invalid Google login response from server.");
+        }
+        await setAuth({
+          user: mapApiUser(data.user),
+          accessToken: data.access_token,
+          refreshToken: data.refresh_token ?? null,
+        });
+        onSuccess?.();
+      } catch (err) {
+        Alert.alert(t.authFailed, getApiErrorMessage(err));
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [googleResponse, role, setAuth, onSuccess, t.authFailed]);
+
   const isDriver = role === "rider";
   const selectedCountry = COUNTRY_CODES.find((c) => c.code === countryCode) ?? COUNTRY_CODES[0];
 
@@ -125,35 +132,35 @@ export function AuthScreen({ role, onBack, onSuccess }: AuthScreenProps) {
   const validateFields = () => {
     const errs: Record<string, string> = {};
     if (tab === "signup") {
-      if (!firstName.trim()) errs.firstName = "First name is required";
-      if (!lastName.trim()) errs.lastName = "Last name is required";
+      if (!firstName.trim()) errs.firstName = t.errFirstName;
+      if (!lastName.trim()) errs.lastName = t.errLastName;
       if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-        errs.email = "Enter a valid email address";
+        errs.email = t.errEmail;
       }
       const digits = phone.replace(/\D/g, "");
       if (digits.length < 7 || digits.length > 15) {
-        errs.phone = "Enter a valid phone number";
+        errs.phone = t.errPhone;
       }
       if (password.length < 6) {
-        errs.password = "Password must be at least 6 characters";
+        errs.password = t.errPassword;
       }
     } else {
       const hasEmail = Boolean(email.trim());
       const hasPhone = Boolean(phone.trim());
       if (!hasEmail && !hasPhone) {
-        errs.email = "Enter email or phone number";
+        errs.email = t.errEmail;
       } else if (hasEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-        errs.email = "Enter a valid email address";
+        errs.email = t.errEmail;
       } else if (hasPhone) {
         const digits = phone.replace(/\D/g, "");
         if (digits.length < 7 || digits.length > 15) {
-          errs.phone = "Enter a valid phone number";
+          errs.phone = t.errPhone;
         }
       }
       if (loginMethod === "otp") {
-        if (!otp.trim() || otp.trim().length < 4) errs.otp = "Enter your 4–6 digit OTP";
+        if (!otp.trim() || otp.trim().length < 4) errs.otp = t.errOtp;
       } else if (!password || password.length < 6) {
-        errs.password = "Password must be at least 6 characters";
+        errs.password = t.errPassword;
       }
     }
     setFieldErrors(errs);
@@ -162,7 +169,7 @@ export function AuthScreen({ role, onBack, onSuccess }: AuthScreenProps) {
 
   const handleSendOtp = async () => {
     if (!phone.trim() && !email.trim()) {
-      Alert.alert("Missing contact", "Enter your phone number or email first.");
+      Alert.alert(t.authFailed, t.errMissingContact);
       return;
     }
     setSendingOtp(true);
@@ -172,9 +179,9 @@ export function AuthScreen({ role, onBack, onSuccess }: AuthScreenProps) {
         email: !phone.trim() ? email.trim().toLowerCase() : null,
         role,
       });
-      Alert.alert("OTP Sent", "Check your phone/email for the verification code.");
+      Alert.alert(t.otpSentTitle, t.otpSentBody);
     } catch (err) {
-      Alert.alert("Failed to send OTP", getApiErrorMessage(err));
+      Alert.alert(t.authFailed, getApiErrorMessage(err));
     } finally {
       setSendingOtp(false);
     }
@@ -259,27 +266,21 @@ export function AuthScreen({ role, onBack, onSuccess }: AuthScreenProps) {
             {onBack ? (
               <TouchableOpacity style={styles.backBtn} onPress={onBack}>
                 <Ionicons name="arrow-back" size={18} color={COLORS.text} />
-                <Text style={styles.backText}>{t.back}</Text>
+                <Text style={styles.backText}>{t.backToHome}</Text>
               </TouchableOpacity>
             ) : (
               <View />
             )}
 
             <View style={styles.langRow}>
-              {(
-                [
-                  { code: "en", label: "EN" },
-                  { code: "hi", label: "हिं" },
-                  { code: "pa", label: "ਪੰ" },
-                ] as const
-              ).map((item) => (
+              {LANGUAGE_OPTIONS.map((item) => (
                 <TouchableOpacity
                   key={item.code}
-                  style={[styles.langPill, lang === item.code && styles.langPillActive]}
-                  onPress={() => setLang(item.code)}
+                  style={[styles.langPill, language === item.code && styles.langPillActive]}
+                  onPress={() => void setLanguage(item.code)}
                 >
-                  <Text style={[styles.langText, lang === item.code && styles.langTextActive]}>
-                    {item.label}
+                  <Text style={[styles.langText, language === item.code && styles.langTextActive]}>
+                    {item.short}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -456,7 +457,7 @@ export function AuthScreen({ role, onBack, onSuccess }: AuthScreenProps) {
               size={18}
               color={rememberMe ? COLORS.primary : COLORS.textMuted}
             />
-            <Text style={styles.rememberText}>{t.rememberMe}</Text>
+            <Text style={styles.rememberText}>{t.keepSignedIn}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -475,15 +476,17 @@ export function AuthScreen({ role, onBack, onSuccess }: AuthScreenProps) {
 
           <TouchableOpacity
             style={styles.googleBtn}
-            onPress={() =>
-              Alert.alert(
-                "Google Sign-In",
-                "Google OAuth is ready on the backend (/api/auth/google/). Configure your Expo Google OAuth Client ID to enable native one-tap Google login."
-              )
-            }
+            disabled={loading || (hasGoogleConfig && !googleRequest)}
+            onPress={() => {
+              if (!hasGoogleConfig) {
+                Alert.alert(t.googleNotConfiguredTitle, t.googleNotConfiguredBody);
+                return;
+              }
+              void promptGoogleAsync();
+            }}
           >
             <Ionicons name="logo-google" size={18} color="#EA4335" />
-            <Text style={styles.googleText}>{t.googleBtn}</Text>
+            <Text style={styles.googleText}>{t.continueWithGoogle}</Text>
           </TouchableOpacity>
 
           <View style={styles.legalRow}>

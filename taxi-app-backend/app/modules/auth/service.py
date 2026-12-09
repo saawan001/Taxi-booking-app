@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import response
+from app.core.config import settings
 from app.core.security import (
     create_access_token,
     create_email_verification_token,
@@ -233,7 +234,7 @@ def register_user(db: Session, payload: AuthRegisterRequest) -> Dict[str, Any]:
 
 
 async def google_auth_login(db: Session, payload: GoogleAuthRequest) -> Dict[str, Any]:
-    """Authenticate or register a customer/rider using a verified Google ID token or OAuth access token."""
+    """Authenticate, register, or link a customer/rider using Google OAuth 2.0."""
     role = parse_role_input(payload.role) or UserRole.CUSTOMER
     if role == UserRole.ADMIN:
         raise HTTPException(
@@ -241,24 +242,78 @@ async def google_auth_login(db: Session, payload: GoogleAuthRequest) -> Dict[str
             detail="Admin accounts cannot sign in with Google",
         )
 
+    allowed_client_ids = {
+        cid.strip()
+        for cid in [
+            settings.GOOGLE_CLIENT_ID,
+            settings.GOOGLE_ANDROID_CLIENT_ID,
+            settings.GOOGLE_IOS_CLIENT_ID,
+        ]
+        if cid and cid.strip()
+    }
+
     google_data: Dict[str, Any] = {}
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        if payload.credential:
+    id_token_to_verify = payload.credential
+    access_token_to_verify = payload.access_token
+
+    async with httpx.AsyncClient(timeout=12.0) as client:
+        if payload.code and not id_token_to_verify and not access_token_to_verify:
+            if not settings.GOOGLE_CLIENT_ID or not settings.GOOGLE_CLIENT_SECRET:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Google authorization code flow requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the server",
+                )
+            token_resp = await client.post(
+                "https://oauth2.googleapis.com/token",
+                data={
+                    "code": payload.code,
+                    "client_id": settings.GOOGLE_CLIENT_ID,
+                    "client_secret": settings.GOOGLE_CLIENT_SECRET,
+                    "redirect_uri": payload.redirect_uri or "postmessage",
+                    "grant_type": "authorization_code",
+                },
+            )
+            if token_resp.status_code != 200:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Failed to exchange Google authorization code",
+                )
+            token_json = token_resp.json()
+            id_token_to_verify = token_json.get("id_token")
+            access_token_to_verify = token_json.get("access_token")
+
+        if id_token_to_verify:
             resp = await client.get(
                 "https://oauth2.googleapis.com/tokeninfo",
-                params={"id_token": payload.credential},
+                params={"id_token": id_token_to_verify},
             )
-        else:
+        elif access_token_to_verify:
             resp = await client.get(
                 "https://www.googleapis.com/oauth2/v3/userinfo",
-                headers={"Authorization": f"Bearer {payload.access_token}"},
+                headers={"Authorization": f"Bearer {access_token_to_verify}"},
             )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Missing Google token",
+            )
+
         if resp.status_code != 200:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or expired Google token",
             )
         google_data = resp.json()
+
+        # Verify audience when client IDs are configured on the server
+        if allowed_client_ids and id_token_to_verify:
+            aud = google_data.get("aud")
+            azp = google_data.get("azp")
+            if aud not in allowed_client_ids and azp not in allowed_client_ids:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Google token audience does not match this application",
+                )
 
     email = customer_helper.normalize_email(google_data.get("email", ""))
     if not email:
@@ -273,7 +328,6 @@ async def google_auth_login(db: Session, payload: GoogleAuthRequest) -> Dict[str
         parts = full_name.split(" ", 1)
         first_name = (google_data.get("given_name") or parts[0])[:100]
         last_name = (google_data.get("family_name") or (parts[1] if len(parts) > 1 else ""))[:100]
-        # Generate a unique placeholder phone if user signs up via Google (can be updated in profile)
         synthetic_phone = f"9{secrets.randbelow(900000000) + 100000000}"
         user = User(
             first_name=first_name,
@@ -300,11 +354,23 @@ async def google_auth_login(db: Session, payload: GoogleAuthRequest) -> Dict[str
             notification_type="system",
             commit=True,
         )
-    elif not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="This account is currently inactive",
-        )
+    else:
+        if not user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This account is currently inactive",
+            )
+        # Account linking: mark email verified and populate avatar if missing
+        changed = False
+        if not user.email_verified:
+            user.email_verified = True
+            changed = True
+        if not user.profile_image_url and google_data.get("picture"):
+            user.profile_image_url = google_data.get("picture")
+            changed = True
+        if changed:
+            db.commit()
+            db.refresh(user)
 
     tokens = issue_token_pair(user)
     return {

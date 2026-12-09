@@ -65,6 +65,18 @@ export const authApi = {
   },
 
   me: () => api.get<{ data: Record<string, unknown> }>(ENDPOINTS.AUTH.ME),
+
+  googleLogin: (payload: {
+    credential?: string;
+    access_token?: string;
+    code?: string;
+    redirect_uri?: string;
+    role: Extract<UserRole, "customer" | "rider">;
+  }) =>
+    api.post<Record<string, unknown>>("/api/auth/google/", {
+      ...payload,
+      role: payload.role === "rider" ? 2 : 1,
+    }),
 };
 
 export const locationApi = {
