@@ -254,10 +254,15 @@ def verify_payment(
         _credit_driver_for_booking(db, booking, float(tx.amount))
 
     elif tx.gateway == "cash":
-        if not (is_assigned_driver or is_admin):
+        if not (is_owner or is_assigned_driver or is_admin):
             raise HTTPException(
                 status_code=403,
-                detail="Only the assigned driver or admin can confirm cash payment",
+                detail="Not authorized to confirm cash payment for this booking",
+            )
+        if is_owner and not (is_assigned_driver or is_admin) and booking.status not in ("in_progress", "completed"):
+            raise HTTPException(
+                status_code=400,
+                detail="Cash payment can be recorded once the ride is in progress or completed",
             )
         tx.payment_id = payload.payment_id or f"csh_pay_{uuid4().hex[:12]}"
         tx.status = "paid"
