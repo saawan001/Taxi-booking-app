@@ -37,7 +37,16 @@ jobs:
         working-directory: rydr-mobile
         env:
           EXPO_PUBLIC_API_BASE_URL: https://taxi-booking-app-g3cb.onrender.com
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
         run: npx expo prebuild --platform android --non-interactive
+
+      - name: Print Android Signing SHA-1 Fingerprint
+        working-directory: rydr-mobile/android/app
+        run: |
+          echo "=== ANDROID SIGNING SHA-1 (Copy into Google Cloud Console) ==="
+          keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:"
 
       - name: Make gradlew executable
         working-directory: rydr-mobile/android
@@ -47,6 +56,9 @@ jobs:
         working-directory: rydr-mobile/android
         env:
           EXPO_PUBLIC_API_BASE_URL: https://taxi-booking-app-g3cb.onrender.com
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
         run: ./gradlew assembleRelease -Pandroid.enableMinifyInReleaseBuilds=false
 
       - name: Upload APK artifact
