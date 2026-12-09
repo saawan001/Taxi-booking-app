@@ -106,11 +106,12 @@ class GeocodingService:
                     "q": cleaned_query,
                     "format": "jsonv2",
                     "addressdetails": 1,
+                    "countrycodes": "in",
                     "limit": limit,
                 }
                 async with httpx.AsyncClient() as client:
                     resp = await asyncio.wait_for(
-                        client.get(url, params=params, headers=headers), timeout=2.0
+                        client.get(url, params=params, headers=headers), timeout=3.5
                     )
                     if resp.status_code == 200:
                         data = resp.json()

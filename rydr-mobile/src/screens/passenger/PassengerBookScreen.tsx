@@ -75,6 +75,8 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
   const t = useT();
   const { containerRef, keyboardOverlap, isKeyboardVisible } = useKeyboardInset();
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchSeqRef = useRef(0);
   const sectionYRef = useRef<{ ai: number; inputs: number; dropoff: number; promo: number }>({
     ai: 0,
     inputs: 0,
@@ -160,20 +162,34 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
     void detectCurrentPickup(false);
   }, []);
 
-  const searchPlaces = async (text: string, field: "pickup" | "dropoff") => {
+  const searchPlaces = (text: string, field: "pickup" | "dropoff") => {
     if (field === "pickup") setPickupQuery(text);
     else setDropoffQuery(text);
     setActiveField(field);
-    if (text.trim().length < 2) {
+
+    if (searchTimerRef.current) {
+      clearTimeout(searchTimerRef.current);
+    }
+    const trimmed = text.trim();
+    if (trimmed.length < 2) {
+      searchSeqRef.current += 1;
       setSuggestions([]);
       return;
     }
-    try {
-      const list = await locationApi.autocomplete(text.trim());
-      setSuggestions(list);
-    } catch {
-      setSuggestions([]);
-    }
+
+    const seq = ++searchSeqRef.current;
+    searchTimerRef.current = setTimeout(async () => {
+      try {
+        const list = await locationApi.autocomplete(trimmed);
+        if (seq === searchSeqRef.current) {
+          setSuggestions(list);
+        }
+      } catch {
+        if (seq === searchSeqRef.current) {
+          setSuggestions([]);
+        }
+      }
+    }, 280);
   };
 
   const handleSelectPlace = async (place: PlaceSuggestion) => {

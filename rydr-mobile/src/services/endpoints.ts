@@ -108,7 +108,7 @@ export const locationApi = {
 
     try {
       const osmResp = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=${encodeURIComponent(q)}`,
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=in&limit=6&q=${encodeURIComponent(q)}`,
         { headers: { "User-Agent": "RydrMobile/1.0" } }
       );
       const osmList = (await osmResp.json()) as Array<{
