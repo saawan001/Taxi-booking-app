@@ -3,6 +3,8 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
+  Linking,
+  Modal,
   Platform,
   SafeAreaView,
   ScrollView,
@@ -18,6 +20,61 @@ import { getApiErrorMessage } from "../../services/api";
 import { authApi } from "../../services/endpoints";
 import { mapApiUser, useAuthStore } from "../../store/authStore";
 import type { UserRole } from "../../types";
+
+type MobileLang = "en" | "hi" | "pa";
+
+const MOBILE_COPY: Record<
+  MobileLang,
+  {
+    back: string;
+    signIn: string;
+    signUp: string;
+    rememberMe: string;
+    googleBtn: string;
+    terms: string;
+    privacy: string;
+    support: string;
+  }
+> = {
+  en: {
+    back: "Back to Home",
+    signIn: "Sign In",
+    signUp: "Sign Up",
+    rememberMe: "Keep me signed in",
+    googleBtn: "Continue with Google",
+    terms: "Terms",
+    privacy: "Privacy Policy",
+    support: "Contact Support",
+  },
+  hi: {
+    back: "होम पर वापस",
+    signIn: "साइन इन",
+    signUp: "साइन अप",
+    rememberMe: "मुझे साइन इन रखें",
+    googleBtn: "Google के साथ जारी रखें",
+    terms: "शर्तें",
+    privacy: "गोपनीयता नीति",
+    support: "सहायता",
+  },
+  pa: {
+    back: "ਹੋਮ 'ਤੇ ਵਾਪਸ",
+    signIn: "ਸਾਈਨ ਇਨ",
+    signUp: "ਸਾਈਨ ਅੱਪ",
+    rememberMe: "ਮੈਨੂੰ ਸਾਈਨ ਇਨ ਰੱਖੋ",
+    googleBtn: "Google ਨਾਲ ਜਾਰੀ ਰੱਖੋ",
+    terms: "ਸ਼ਰਤਾਂ",
+    privacy: "ਗੋਪਨੀਯਤਾ ਨੀਤੀ",
+    support: "ਸਹਾਇਤਾ",
+  },
+};
+
+const COUNTRY_CODES = [
+  { code: "+91", flag: "🇮🇳", name: "India" },
+  { code: "+1", flag: "🇺🇸", name: "USA / Canada" },
+  { code: "+44", flag: "🇬🇧", name: "United Kingdom" },
+  { code: "+971", flag: "🇦🇪", name: "UAE" },
+  { code: "+61", flag: "🇦🇺", name: "Australia" },
+];
 
 interface AuthScreenProps {
   role: Extract<UserRole, "customer" | "rider">;
@@ -49,8 +106,59 @@ export function AuthScreen({ role, onBack, onSuccess }: AuthScreenProps) {
   const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
+  const [lang, setLang] = useState<MobileLang>("en");
+  const [countryCode, setCountryCode] = useState("+91");
+  const [countryModalOpen, setCountryModalOpen] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
+  const t = MOBILE_COPY[lang];
   const isDriver = role === "rider";
+  const selectedCountry = COUNTRY_CODES.find((c) => c.code === countryCode) ?? COUNTRY_CODES[0];
+
+  const formatPhoneForApi = (raw: string) => {
+    const cleaned = raw.replace(/[\s()-]/g, "").trim();
+    if (!cleaned) return "";
+    return countryCode === "+91" ? cleaned : `${countryCode}${cleaned}`;
+  };
+
+  const validateFields = () => {
+    const errs: Record<string, string> = {};
+    if (tab === "signup") {
+      if (!firstName.trim()) errs.firstName = "First name is required";
+      if (!lastName.trim()) errs.lastName = "Last name is required";
+      if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        errs.email = "Enter a valid email address";
+      }
+      const digits = phone.replace(/\D/g, "");
+      if (digits.length < 7 || digits.length > 15) {
+        errs.phone = "Enter a valid phone number";
+      }
+      if (password.length < 6) {
+        errs.password = "Password must be at least 6 characters";
+      }
+    } else {
+      const hasEmail = Boolean(email.trim());
+      const hasPhone = Boolean(phone.trim());
+      if (!hasEmail && !hasPhone) {
+        errs.email = "Enter email or phone number";
+      } else if (hasEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        errs.email = "Enter a valid email address";
+      } else if (hasPhone) {
+        const digits = phone.replace(/\D/g, "");
+        if (digits.length < 7 || digits.length > 15) {
+          errs.phone = "Enter a valid phone number";
+        }
+      }
+      if (loginMethod === "otp") {
+        if (!otp.trim() || otp.trim().length < 4) errs.otp = "Enter your 4–6 digit OTP";
+      } else if (!password || password.length < 6) {
+        errs.password = "Password must be at least 6 characters";
+      }
+    }
+    setFieldErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
 
   const handleSendOtp = async () => {
     if (!phone.trim() && !email.trim()) {
@@ -60,7 +168,7 @@ export function AuthScreen({ role, onBack, onSuccess }: AuthScreenProps) {
     setSendingOtp(true);
     try {
       await authApi.sendOtp({
-        phone: phone.trim() || null,
+        phone: formatPhoneForApi(phone) || null,
         email: !phone.trim() ? email.trim().toLowerCase() : null,
         role,
       });
@@ -73,19 +181,15 @@ export function AuthScreen({ role, onBack, onSuccess }: AuthScreenProps) {
   };
 
   const handleSubmit = async () => {
+    if (!validateFields()) return;
     setLoading(true);
     try {
       if (tab === "signup") {
-        if (!firstName.trim() || !lastName.trim() || !email.trim() || !phone.trim() || password.length < 6) {
-          Alert.alert("Incomplete form", "Fill all fields (password must be at least 6 characters).");
-          setLoading(false);
-          return;
-        }
         const regRes = await authApi.register({
           first_name: firstName.trim(),
           last_name: lastName.trim(),
           email: email.trim().toLowerCase(),
-          phone: phone.trim(),
+          phone: formatPhoneForApi(phone),
           password,
           role,
         });
@@ -119,21 +223,10 @@ export function AuthScreen({ role, onBack, onSuccess }: AuthScreenProps) {
       }
 
       const usePhone = Boolean(phone.trim() && !email.trim());
-      if (loginMethod === "otp") {
-        if ((!phone.trim() && !email.trim()) || !otp.trim()) {
-          Alert.alert("Missing OTP", "Enter your email/phone and the OTP code.");
-          setLoading(false);
-          return;
-        }
-      } else if ((!email.trim() && !phone.trim()) || !password) {
-        Alert.alert("Missing credentials", "Enter your email/phone and password.");
-        setLoading(false);
-        return;
-      }
 
       const res = await authApi.login({
         email: usePhone ? null : email.trim().toLowerCase() || null,
-        phone: usePhone ? phone.trim() : null,
+        phone: usePhone ? formatPhoneForApi(phone) : null,
         password: loginMethod === "password" ? password : null,
         otp: loginMethod === "otp" ? otp.trim() : null,
         role,
@@ -162,12 +255,36 @@ export function AuthScreen({ role, onBack, onSuccess }: AuthScreenProps) {
         style={styles.flex}
       >
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          {onBack && (
-            <TouchableOpacity style={styles.backBtn} onPress={onBack}>
-              <Ionicons name="arrow-back" size={20} color={COLORS.text} />
-              <Text style={styles.backText}>Back</Text>
-            </TouchableOpacity>
-          )}
+          <View style={styles.topBar}>
+            {onBack ? (
+              <TouchableOpacity style={styles.backBtn} onPress={onBack}>
+                <Ionicons name="arrow-back" size={18} color={COLORS.text} />
+                <Text style={styles.backText}>{t.back}</Text>
+              </TouchableOpacity>
+            ) : (
+              <View />
+            )}
+
+            <View style={styles.langRow}>
+              {(
+                [
+                  { code: "en", label: "EN" },
+                  { code: "hi", label: "हिं" },
+                  { code: "pa", label: "ਪੰ" },
+                ] as const
+              ).map((item) => (
+                <TouchableOpacity
+                  key={item.code}
+                  style={[styles.langPill, lang === item.code && styles.langPillActive]}
+                  onPress={() => setLang(item.code)}
+                >
+                  <Text style={[styles.langText, lang === item.code && styles.langTextActive]}>
+                    {item.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
 
           <View style={styles.badge}>
             <Text style={styles.badgeText}>{isDriver ? "DRIVER PARTNER" : "PASSENGER"}</Text>
@@ -184,56 +301,89 @@ export function AuthScreen({ role, onBack, onSuccess }: AuthScreenProps) {
           </Text>
 
           <View style={styles.segment}>
-            {(["login", "signup"] as const).map((t) => (
+            {(["login", "signup"] as const).map((tabOption) => (
               <TouchableOpacity
-                key={t}
-                onPress={() => setTab(t)}
-                style={[styles.segmentBtn, tab === t && styles.segmentBtnActive]}
+                key={tabOption}
+                onPress={() => {
+                  setTab(tabOption);
+                  setFieldErrors({});
+                }}
+                style={[styles.segmentBtn, tab === tabOption && styles.segmentBtnActive]}
               >
-                <Text style={[styles.segmentText, tab === t && styles.segmentTextActive]}>
-                  {t === "login" ? "Sign In" : "Sign Up"}
+                <Text style={[styles.segmentText, tab === tabOption && styles.segmentTextActive]}>
+                  {tabOption === "login" ? t.signIn : t.signUp}
                 </Text>
               </TouchableOpacity>
             ))}
           </View>
 
           {tab === "signup" && (
-            <View style={styles.row}>
-              <TextInput
-                style={[styles.input, styles.half]}
-                placeholder="First name"
-                placeholderTextColor={COLORS.textDim}
-                value={firstName}
-                onChangeText={setFirstName}
-              />
-              <TextInput
-                style={[styles.input, styles.half]}
-                placeholder="Last name"
-                placeholderTextColor={COLORS.textDim}
-                value={lastName}
-                onChangeText={setLastName}
-              />
-            </View>
+            <>
+              <View style={styles.row}>
+                <TextInput
+                  style={[styles.input, styles.half, fieldErrors.firstName && styles.inputError]}
+                  placeholder="First name"
+                  placeholderTextColor={COLORS.textDim}
+                  value={firstName}
+                  onChangeText={(v) => {
+                    setFirstName(v);
+                    setFieldErrors((p) => ({ ...p, firstName: "" }));
+                  }}
+                />
+                <TextInput
+                  style={[styles.input, styles.half, fieldErrors.lastName && styles.inputError]}
+                  placeholder="Last name"
+                  placeholderTextColor={COLORS.textDim}
+                  value={lastName}
+                  onChangeText={(v) => {
+                    setLastName(v);
+                    setFieldErrors((p) => ({ ...p, lastName: "" }));
+                  }}
+                />
+              </View>
+              {(fieldErrors.firstName || fieldErrors.lastName) ? (
+                <Text style={styles.errorText}>{fieldErrors.firstName || fieldErrors.lastName}</Text>
+              ) : null}
+            </>
           )}
 
           <TextInput
-            style={styles.input}
+            style={[styles.input, fieldErrors.email && styles.inputError]}
             placeholder="Email address"
             placeholderTextColor={COLORS.textDim}
             autoCapitalize="none"
             keyboardType="email-address"
             value={email}
-            onChangeText={setEmail}
+            onChangeText={(v) => {
+              setEmail(v);
+              setFieldErrors((p) => ({ ...p, email: "" }));
+            }}
           />
+          {fieldErrors.email ? <Text style={styles.errorText}>{fieldErrors.email}</Text> : null}
 
-          <TextInput
-            style={styles.input}
-            placeholder={tab === "login" ? "Phone (optional if using email)" : "Phone number"}
-            placeholderTextColor={COLORS.textDim}
-            keyboardType="phone-pad"
-            value={phone}
-            onChangeText={setPhone}
-          />
+          <View style={styles.row}>
+            <TouchableOpacity
+              style={styles.countryBtn}
+              onPress={() => setCountryModalOpen(true)}
+            >
+              <Text style={styles.countryText}>
+                {selectedCountry.flag} {selectedCountry.code}
+              </Text>
+              <Ionicons name="chevron-down" size={14} color={COLORS.textMuted} />
+            </TouchableOpacity>
+            <TextInput
+              style={[styles.input, styles.flex, fieldErrors.phone && styles.inputError]}
+              placeholder={tab === "login" ? "Phone (optional)" : "Phone number"}
+              placeholderTextColor={COLORS.textDim}
+              keyboardType="phone-pad"
+              value={phone}
+              onChangeText={(v) => {
+                setPhone(v);
+                setFieldErrors((p) => ({ ...p, phone: "" }));
+              }}
+            />
+          </View>
+          {fieldErrors.phone ? <Text style={styles.errorText}>{fieldErrors.phone}</Text> : null}
 
           {tab === "login" && (
             <View style={styles.methodRow}>
@@ -257,33 +407,57 @@ export function AuthScreen({ role, onBack, onSuccess }: AuthScreenProps) {
           )}
 
           {tab === "signup" || loginMethod === "password" ? (
-            <TextInput
-              style={styles.input}
-              placeholder="Password (6+ chars)"
-              placeholderTextColor={COLORS.textDim}
-              secureTextEntry
-              value={password}
-              onChangeText={setPassword}
-            />
-          ) : (
-            <View style={styles.row}>
+            <>
               <TextInput
-                style={[styles.input, styles.flex]}
-                placeholder="Enter OTP"
+                style={[styles.input, fieldErrors.password && styles.inputError]}
+                placeholder="Password (6+ chars)"
                 placeholderTextColor={COLORS.textDim}
-                keyboardType="number-pad"
-                value={otp}
-                onChangeText={setOtp}
+                secureTextEntry
+                value={password}
+                onChangeText={(v) => {
+                  setPassword(v);
+                  setFieldErrors((p) => ({ ...p, password: "" }));
+                }}
               />
-              <TouchableOpacity
-                style={styles.otpBtn}
-                onPress={handleSendOtp}
-                disabled={sendingOtp}
-              >
-                <Text style={styles.otpBtnText}>{sendingOtp ? "..." : "Send OTP"}</Text>
-              </TouchableOpacity>
-            </View>
+              {fieldErrors.password ? <Text style={styles.errorText}>{fieldErrors.password}</Text> : null}
+            </>
+          ) : (
+            <>
+              <View style={styles.row}>
+                <TextInput
+                  style={[styles.input, styles.flex, fieldErrors.otp && styles.inputError]}
+                  placeholder="Enter OTP"
+                  placeholderTextColor={COLORS.textDim}
+                  keyboardType="number-pad"
+                  value={otp}
+                  onChangeText={(v) => {
+                    setOtp(v);
+                    setFieldErrors((p) => ({ ...p, otp: "" }));
+                  }}
+                />
+                <TouchableOpacity
+                  style={styles.otpBtn}
+                  onPress={handleSendOtp}
+                  disabled={sendingOtp}
+                >
+                  <Text style={styles.otpBtnText}>{sendingOtp ? "..." : "Send OTP"}</Text>
+                </TouchableOpacity>
+              </View>
+              {fieldErrors.otp ? <Text style={styles.errorText}>{fieldErrors.otp}</Text> : null}
+            </>
           )}
+
+          <TouchableOpacity
+            style={styles.rememberRow}
+            onPress={() => setRememberMe((prev) => !prev)}
+          >
+            <Ionicons
+              name={rememberMe ? "checkbox" : "square-outline"}
+              size={18}
+              color={rememberMe ? COLORS.primary : COLORS.textMuted}
+            />
+            <Text style={styles.rememberText}>{t.rememberMe}</Text>
+          </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.submitBtn}
@@ -294,12 +468,79 @@ export function AuthScreen({ role, onBack, onSuccess }: AuthScreenProps) {
               <ActivityIndicator color={COLORS.primaryText} />
             ) : (
               <Text style={styles.submitText}>
-                {tab === "login" ? "Sign In" : "Create Account"}
+                {tab === "login" ? t.signIn : t.signUp}
               </Text>
             )}
           </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.googleBtn}
+            onPress={() =>
+              Alert.alert(
+                "Google Sign-In",
+                "Google OAuth is ready on the backend (/api/auth/google/). Configure your Expo Google OAuth Client ID to enable native one-tap Google login."
+              )
+            }
+          >
+            <Ionicons name="logo-google" size={18} color="#EA4335" />
+            <Text style={styles.googleText}>{t.googleBtn}</Text>
+          </TouchableOpacity>
+
+          <View style={styles.legalRow}>
+            <TouchableOpacity
+              onPress={() => void Linking.openURL("https://taxi-booking-app-ride-booking-front.vercel.app/terms")}
+            >
+              <Text style={styles.legalLink}>{t.terms}</Text>
+            </TouchableOpacity>
+            <Text style={styles.legalDot}>·</Text>
+            <TouchableOpacity
+              onPress={() => void Linking.openURL("https://taxi-booking-app-ride-booking-front.vercel.app/privacy")}
+            >
+              <Text style={styles.legalLink}>{t.privacy}</Text>
+            </TouchableOpacity>
+            <Text style={styles.legalDot}>·</Text>
+            <TouchableOpacity
+              onPress={() => void Linking.openURL("https://taxi-booking-app-ride-booking-front.vercel.app/contact")}
+            >
+              <Text style={styles.legalLink}>{t.support}</Text>
+            </TouchableOpacity>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <Modal
+        visible={countryModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCountryModalOpen(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={() => setCountryModalOpen(false)}
+        >
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Select Country Code</Text>
+            {COUNTRY_CODES.map((c) => (
+              <TouchableOpacity
+                key={`${c.flag}-${c.code}`}
+                style={styles.countryOption}
+                onPress={() => {
+                  setCountryCode(c.code);
+                  setCountryModalOpen(false);
+                }}
+              >
+                <Text style={styles.countryOptionText}>
+                  {c.flag} {c.name} ({c.code})
+                </Text>
+                {c.code === countryCode && (
+                  <Ionicons name="checkmark" size={18} color={COLORS.primary} />
+                )}
+              </TouchableOpacity>
+            ))}
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -374,4 +615,78 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   submitText: { color: COLORS.primaryText, fontSize: 16, fontWeight: "800" },
+  topBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 },
+  langRow: { flexDirection: "row", gap: 6 },
+  langPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  langPillActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  langText: { color: COLORS.textMuted, fontSize: 11, fontWeight: "700" },
+  langTextActive: { color: COLORS.primaryText },
+  countryBtn: {
+    height: 48,
+    paddingHorizontal: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
+  },
+  countryText: { color: COLORS.text, fontSize: 14, fontWeight: "700" },
+  inputError: { borderColor: COLORS.danger },
+  errorText: { color: COLORS.danger, fontSize: 12, fontWeight: "600", marginTop: -6 },
+  rememberRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 },
+  rememberText: { color: COLORS.textMuted, fontSize: 13 },
+  googleBtn: {
+    height: 48,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    backgroundColor: COLORS.surface,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  googleText: { color: COLORS.text, fontSize: 14, fontWeight: "700" },
+  legalRow: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 8,
+  },
+  legalLink: { color: COLORS.textMuted, fontSize: 12, textDecorationLine: "underline" },
+  legalDot: { color: COLORS.textDim, fontSize: 12 },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.7)",
+    justifyContent: "center",
+    padding: 24,
+  },
+  modalCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 16,
+    gap: 10,
+  },
+  modalTitle: { color: COLORS.text, fontSize: 16, fontWeight: "800", marginBottom: 4 },
+  countryOption: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  countryOptionText: { color: COLORS.text, fontSize: 14 },
 });
