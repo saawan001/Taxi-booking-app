@@ -75,11 +75,20 @@ export function useAuth() {
       setLoading(true);
       try {
         const res = await authService.googleLogin({ ...payload, role });
-        const body = res.data;
-        if (!body.success || !body.data?.access_token) {
-          throw new Error(body.message || "Google authentication failed.");
+        const rawBody = res.data as unknown as Record<string, unknown>;
+        const inner = (
+          rawBody?.data && typeof rawBody.data === "object" ? rawBody.data : rawBody
+        ) as Record<string, unknown>;
+        const access_token = (inner?.access_token ?? inner?.access) as string | undefined;
+        const refresh_token = (inner?.refresh_token ?? inner?.refresh) as string | undefined;
+        const rawUser = inner?.user as Parameters<typeof mapBackendUser>[0] | undefined;
+
+        if (!access_token || !rawUser) {
+          throw new Error(
+            (typeof rawBody?.message === "string" && rawBody.message) ||
+              "Google authentication failed."
+          );
         }
-        const { access_token, refresh_token, user: rawUser } = body.data;
         const authedUser = mapBackendUser(rawUser);
         setAuth({ user: authedUser, accessToken: access_token, refreshToken: refresh_token ?? null });
         toast.success("Signed in with Google", `Welcome, ${authedUser.full_name || authedUser.email}!`);
