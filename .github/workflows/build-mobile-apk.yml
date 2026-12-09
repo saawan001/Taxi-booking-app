@@ -43,14 +43,14 @@ jobs:
         working-directory: rydr-mobile/android
         run: chmod +x gradlew
 
-      - name: Build Debug APK
+      - name: Build Standalone Release APK
         working-directory: rydr-mobile/android
         env:
           EXPO_PUBLIC_API_BASE_URL: https://taxi-booking-app-g3cb.onrender.com
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleRelease
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: rydr-react-native-debug-apk
-          path: rydr-mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          name: rydr-react-native-apk
+          path: rydr-mobile/android/app/build/outputs/apk/release/app-release.apk
