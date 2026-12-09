@@ -13,6 +13,7 @@ import {
 import { COLORS, RADIUS, SPACING } from "../../constants/theme";
 import { getApiErrorMessage } from "../../services/api";
 import { bookingApi, driverApi } from "../../services/endpoints";
+import { playNotificationTone } from "../../services/notificationSound";
 import { mobileSocket } from "../../services/websocket";
 import type { Booking } from "../../types";
 
@@ -37,6 +38,7 @@ export function DriverRequestsScreen({ onAccepted }: { onAccepted: () => void })
   useEffect(() => {
     void load();
     const unsubNew = mobileSocket.on<{ booking?: Booking }>("new_ride_request", (data) => {
+      void playNotificationTone("new_ride_request");
       if (data?.booking) {
         setRequests((prev) =>
           prev.some((r) => r.id === data.booking!.id) ? prev : [data.booking!, ...prev]
@@ -60,6 +62,7 @@ export function DriverRequestsScreen({ onAccepted }: { onAccepted: () => void })
     setActingId(id);
     try {
       await bookingApi.accept(id);
+      void playNotificationTone("booking_confirmed");
       Alert.alert("Ride Accepted", "Navigate to pickup location.");
       onAccepted();
     } catch (err) {

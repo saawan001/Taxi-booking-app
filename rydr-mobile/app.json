@@ -15,6 +15,7 @@
     },
     "android": {
       "package": "com.rydr.taxiapp",
+      "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION"
@@ -34,7 +35,8 @@
         {
           "locationWhenInUsePermission": "Allow Rydr to access your location for pickup detection and live ride tracking."
         }
-      ]
+      ],
+      "expo-audio"
     ]
   }
 }

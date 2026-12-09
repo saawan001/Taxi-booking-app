@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -8,14 +8,18 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import * as Location from "expo-location";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeRideMap } from "../../components/NativeRideMap";
 import { COLORS, RADIUS, SPACING } from "../../constants/theme";
+import { useKeyboardInset } from "../../hooks/useKeyboardInset";
 import { getApiErrorMessage } from "../../services/api";
 import { bookingApi, locationApi } from "../../services/endpoints";
+import { playNotificationTone } from "../../services/notificationSound";
 import { useAuthStore } from "../../store/authStore";
 import { useBookingStore } from "../../store/bookingStore";
 import type { PlaceSuggestion } from "../../types";
@@ -59,6 +63,23 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
   const [aiLoading, setAiLoading] = useState(false);
   const [aiSummary, setAiSummary] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const { containerRef, keyboardOverlap, isKeyboardVisible } = useKeyboardInset();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  const sectionYRef = useRef<{ ai: number; inputs: number; dropoff: number; promo: number }>({
+    ai: 0,
+    inputs: 0,
+    dropoff: 0,
+    promo: 0,
+  });
+
+  const scrollToY = (y: number) => {
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({ y: Math.max(0, y - 10), animated: true });
+    }, 120);
+  };
 
   useEffect(() => {
     (async () => {
@@ -207,6 +228,7 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
         preferred_payment_method: paymentMethod,
       });
       resetDraft();
+      void playNotificationTone("booking_confirmed");
       onBookingCreated(res.data.id);
     } catch (err) {
       Alert.alert("Booking failed", getApiErrorMessage(err));
@@ -217,31 +239,52 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
 
   const selectedEstimate = estimates.find((e) => e.vehicle_category.id === selectedCategoryId);
 
+  const sheetMaxHeight = isKeyboardVisible
+    ? Math.max(250, windowHeight * 0.72)
+    : Math.max(300, windowHeight * 0.56);
+
   return (
-    <View style={styles.root}>
-      <NativeRideMap
-        pickup={pickup ? { latitude: pickup.latitude, longitude: pickup.longitude, title: pickup.label } : null}
-        dropoff={dropoff ? { latitude: dropoff.latitude, longitude: dropoff.longitude, title: dropoff.label } : null}
-        polyline={route?.polyline}
-        userLocation={userCoords}
-      />
+    <View ref={containerRef} style={[styles.root, { paddingBottom: keyboardOverlap }]}>
+      <View style={[styles.mapWrap, { minHeight: isKeyboardVisible ? 96 : 180 }]}>
+        <NativeRideMap
+          pickup={pickup ? { latitude: pickup.latitude, longitude: pickup.longitude, title: pickup.label } : null}
+          dropoff={dropoff ? { latitude: dropoff.latitude, longitude: dropoff.longitude, title: dropoff.label } : null}
+          polyline={route?.polyline}
+          userLocation={userCoords}
+        />
 
-      {isGuest && (
-        <TouchableOpacity style={styles.guestPill} onPress={() => setAuthModalOpen(true)}>
-          <Ionicons name="person-circle" size={16} color={COLORS.primary} />
-          <Text style={styles.guestPillText}>Guest Mode · Sign In</Text>
-        </TouchableOpacity>
-      )}
+        {isGuest && (
+          <TouchableOpacity
+            style={[styles.guestPill, { top: Math.max(insets.top + 8, 42) }]}
+            onPress={() => setAuthModalOpen(true)}
+          >
+            <Ionicons name="person-circle" size={16} color={COLORS.primary} />
+            <Text style={styles.guestPillText}>Guest Mode · Sign In</Text>
+          </TouchableOpacity>
+        )}
+      </View>
 
-      <View style={styles.sheet}>
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-          <View style={styles.aiBox}>
+      <View style={[styles.sheet, { maxHeight: sheetMaxHeight }]}>
+        <ScrollView
+          ref={scrollRef}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          contentContainerStyle={styles.sheetContent}
+        >
+          <View
+            style={styles.aiBox}
+            onLayout={(e) => {
+              sectionYRef.current.ai = e.nativeEvent.layout.y;
+            }}
+          >
             <TextInput
               style={styles.aiInput}
               placeholder="Ask AI: From Railway Station to Model Town under ₹150"
               placeholderTextColor={COLORS.textDim}
               value={aiPrompt}
               onChangeText={setAiPrompt}
+              onFocus={() => scrollToY(sectionYRef.current.ai)}
             />
             <TouchableOpacity style={styles.aiBtn} onPress={handleAiPlan} disabled={aiLoading}>
               {aiLoading ? (
@@ -253,7 +296,12 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
           </View>
           {aiSummary && <Text style={styles.aiSummary}>{aiSummary}</Text>}
 
-          <View style={styles.inputsWrap}>
+          <View
+            style={styles.inputsWrap}
+            onLayout={(e) => {
+              sectionYRef.current.inputs = e.nativeEvent.layout.y;
+            }}
+          >
             <View style={styles.inputRow}>
               <View style={[styles.dot, { backgroundColor: COLORS.primary }]} />
               <TextInput
@@ -262,9 +310,18 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
                 placeholderTextColor={COLORS.textDim}
                 value={pickupQuery}
                 onChangeText={(t) => void searchPlaces(t, "pickup")}
+                onFocus={() => {
+                  setActiveField("pickup");
+                  scrollToY(sectionYRef.current.inputs);
+                }}
               />
             </View>
-            <View style={styles.inputRow}>
+            <View
+              style={styles.inputRow}
+              onLayout={(e) => {
+                sectionYRef.current.dropoff = e.nativeEvent.layout.y;
+              }}
+            >
               <View style={[styles.dot, { backgroundColor: COLORS.success }]} />
               <TextInput
                 style={styles.locInput}
@@ -272,6 +329,10 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
                 placeholderTextColor={COLORS.textDim}
                 value={dropoffQuery}
                 onChangeText={(t) => void searchPlaces(t, "dropoff")}
+                onFocus={() => {
+                  setActiveField("dropoff");
+                  scrollToY(sectionYRef.current.inputs + sectionYRef.current.dropoff);
+                }}
               />
             </View>
           </View>
@@ -335,7 +396,12 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
                 })}
               </ScrollView>
 
-              <View style={styles.payRow}>
+              <View
+                style={styles.payRow}
+                onLayout={(e) => {
+                  sectionYRef.current.promo = e.nativeEvent.layout.y;
+                }}
+              >
                 {(["cash", "wallet"] as const).map((m) => (
                   <TouchableOpacity
                     key={m}
@@ -354,6 +420,7 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
                   autoCapitalize="characters"
                   value={couponCode}
                   onChangeText={setCouponCode}
+                  onFocus={() => scrollToY(sectionYRef.current.promo)}
                   onSubmitEditing={() => pickup && dropoff && void computeRouteAndFares(pickup, dropoff, couponCode)}
                 />
               </View>
@@ -391,9 +458,10 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.bg },
+  mapWrap: { flex: 1, position: "relative" },
   guestPill: {
     position: "absolute",
-    top: 52,
+    top: 48,
     left: 16,
     flexDirection: "row",
     alignItems: "center",
@@ -407,17 +475,18 @@ const styles = StyleSheet.create({
   },
   guestPillText: { color: COLORS.text, fontSize: 12, fontWeight: "700" },
   sheet: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    maxHeight: "58%",
+    marginTop: -18,
     backgroundColor: COLORS.surface,
     borderTopLeftRadius: RADIUS.xl,
     borderTopRightRadius: RADIUS.xl,
     borderTopWidth: 1,
     borderColor: COLORS.border,
-    padding: SPACING.lg,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.md,
+    paddingBottom: SPACING.sm,
+  },
+  sheetContent: {
+    paddingBottom: SPACING.md,
   },
   aiBox: { flexDirection: "row", gap: 8, marginBottom: 10 },
   aiInput: {

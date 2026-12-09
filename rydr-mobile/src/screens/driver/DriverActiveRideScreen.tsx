@@ -4,19 +4,24 @@ import {
   Alert,
   Linking,
   SafeAreaView,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import * as Location from "expo-location";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeRideMap } from "../../components/NativeRideMap";
 import { StatusBadge } from "../../components/StatusBadge";
 import { COLORS, RADIUS, SPACING } from "../../constants/theme";
+import { useKeyboardInset } from "../../hooks/useKeyboardInset";
 import { getApiErrorMessage } from "../../services/api";
 import { bookingApi, driverApi } from "../../services/endpoints";
+import { playToneForBookingStatus } from "../../services/notificationSound";
 import type { Booking } from "../../types";
 
 export function DriverActiveRideScreen() {
@@ -25,6 +30,10 @@ export function DriverActiveRideScreen() {
   const [driverCoords, setDriverCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [otp, setOtp] = useState("");
   const [acting, setActing] = useState(false);
+
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const { containerRef, keyboardOverlap, isKeyboardVisible } = useKeyboardInset();
 
   const loadActive = useCallback(async () => {
     try {
@@ -82,6 +91,7 @@ export function DriverActiveRideScreen() {
         nextStatus,
         nextStatus === "in_progress" ? otp.trim() : undefined
       );
+      playToneForBookingStatus(nextStatus);
       if (nextStatus === "completed") {
         Alert.alert("Trip Completed", `Fare ₹${res.data.final_fare.toFixed(0)} recorded.`);
         setRide(null);
@@ -124,20 +134,30 @@ export function DriverActiveRideScreen() {
     );
   }
 
+  const sheetMaxHeight = isKeyboardVisible
+    ? Math.max(240, windowHeight * 0.6)
+    : Math.max(240, windowHeight * 0.48);
+
   return (
-    <View style={styles.root}>
-      <NativeRideMap
-        pickup={{ latitude: ride.pickup_latitude, longitude: ride.pickup_longitude, title: "Pickup" }}
-        dropoff={{ latitude: ride.dropoff_latitude, longitude: ride.dropoff_longitude, title: "Dropoff" }}
-        driver={driverCoords}
-      />
+    <View ref={containerRef} style={[styles.root, { paddingBottom: keyboardOverlap }]}>
+      <View style={[styles.mapWrap, { minHeight: isKeyboardVisible ? 90 : 180 }]}>
+        <NativeRideMap
+          pickup={{ latitude: ride.pickup_latitude, longitude: ride.pickup_longitude, title: "Pickup" }}
+          dropoff={{ latitude: ride.dropoff_latitude, longitude: ride.dropoff_longitude, title: "Dropoff" }}
+          driver={driverCoords}
+        />
 
-      <TouchableOpacity style={styles.navBtn} onPress={openMapsNavigation}>
-        <Ionicons name="navigate" size={18} color={COLORS.primaryText} />
-        <Text style={styles.navText}>Navigate</Text>
-      </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.navBtn, { top: Math.max(insets.top + 8, 42) }]}
+          onPress={openMapsNavigation}
+        >
+          <Ionicons name="navigate" size={18} color={COLORS.primaryText} />
+          <Text style={styles.navText}>Navigate</Text>
+        </TouchableOpacity>
+      </View>
 
-      <View style={styles.sheet}>
+      <View style={[styles.sheet, { maxHeight: sheetMaxHeight }]}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={styles.rowBetween}>
           <Text style={styles.title}>Trip #{ride.id}</Text>
           <StatusBadge status={ride.status} />
@@ -190,6 +210,7 @@ export function DriverActiveRideScreen() {
             <Text style={styles.actionText}>Complete Trip</Text>
           </TouchableOpacity>
         )}
+        </ScrollView>
       </View>
     </View>
   );
@@ -197,6 +218,7 @@ export function DriverActiveRideScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.bg },
+  mapWrap: { flex: 1, position: "relative" },
   center: { flex: 1, backgroundColor: COLORS.bg, alignItems: "center", justifyContent: "center", padding: 24, gap: 10 },
   emptyTitle: { color: COLORS.text, fontSize: 18, fontWeight: "800" },
   emptySub: { color: COLORS.textMuted, fontSize: 13, textAlign: "center" },
@@ -210,7 +232,7 @@ const styles = StyleSheet.create({
   refreshText: { color: COLORS.primary, fontWeight: "700" },
   navBtn: {
     position: "absolute",
-    top: 52,
+    top: 48,
     right: 16,
     flexDirection: "row",
     alignItems: "center",
@@ -222,16 +244,15 @@ const styles = StyleSheet.create({
   },
   navText: { color: COLORS.primaryText, fontWeight: "800", fontSize: 13 },
   sheet: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
+    marginTop: -18,
     backgroundColor: COLORS.surface,
     borderTopLeftRadius: RADIUS.xl,
     borderTopRightRadius: RADIUS.xl,
     borderTopWidth: 1,
     borderColor: COLORS.border,
-    padding: SPACING.lg,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.lg,
+    paddingBottom: SPACING.md,
     gap: 6,
   },
   rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },

@@ -5,6 +5,7 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { NavigationContainer, DarkTheme } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { COLORS } from "../constants/theme";
+import { playNotificationTone, playToneForBookingStatus } from "../services/notificationSound";
 import { mobileSocket } from "../services/websocket";
 import { useAuthStore } from "../store/authStore";
 import { AuthScreen } from "../screens/auth/AuthScreen";
@@ -160,6 +161,37 @@ export function RootNavigator() {
   useEffect(() => {
     if (accessToken && user) {
       mobileSocket.connect(accessToken);
+      const unsubNewReq = mobileSocket.on("new_ride_request", () => {
+        void playNotificationTone("new_ride_request");
+      });
+      const unsubStatus = mobileSocket.on<{ status?: string; booking?: { status?: string } }>(
+        "booking_status_updated",
+        (data) => {
+          playToneForBookingStatus(data?.status ?? data?.booking?.status);
+        }
+      );
+      const unsubCancelled = mobileSocket.on("booking_cancelled", () => {
+        void playNotificationTone("status_update");
+      });
+      const unsubNotif = mobileSocket.on<{ notification?: { notification_type?: string } }>(
+        "notification",
+        (data) => {
+          const nType = (data?.notification?.notification_type ?? "").toLowerCase();
+          if (nType.includes("request")) {
+            void playNotificationTone("new_ride_request");
+          } else if (nType.includes("confirm") || nType.includes("accept")) {
+            void playNotificationTone("booking_confirmed");
+          } else {
+            void playNotificationTone("status_update");
+          }
+        }
+      );
+      return () => {
+        unsubNewReq();
+        unsubStatus();
+        unsubCancelled();
+        unsubNotif();
+      };
     } else {
       mobileSocket.disconnect();
     }

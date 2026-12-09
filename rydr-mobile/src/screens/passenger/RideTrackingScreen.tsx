@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -8,14 +8,18 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeRideMap } from "../../components/NativeRideMap";
 import { StatusBadge } from "../../components/StatusBadge";
 import { COLORS, RADIUS, SPACING } from "../../constants/theme";
+import { useKeyboardInset } from "../../hooks/useKeyboardInset";
 import { getApiErrorMessage } from "../../services/api";
 import { bookingApi, paymentApi, userApi } from "../../services/endpoints";
+import { playToneForBookingStatus } from "../../services/notificationSound";
 import { subscribeBookingTracking } from "../../services/websocket";
 import { useAuthStore } from "../../store/authStore";
 import type { Booking, TrackingSnapshot } from "../../types";
@@ -34,6 +38,11 @@ export function RideTrackingScreen({ bookingId, onBack }: RideTrackingScreenProp
   const [comment, setComment] = useState("");
   const [rated, setRated] = useState(false);
   const [paying, setPaying] = useState(false);
+
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const { containerRef, keyboardOverlap, isKeyboardVisible } = useKeyboardInset();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
 
   const loadInitial = useCallback(async () => {
     try {
@@ -78,6 +87,10 @@ export function RideTrackingScreen({ bookingId, onBack }: RideTrackingScreenProp
           );
         }
       } else if (msg.event === "booking_status_updated" || msg.event === "booking_cancelled") {
+        const statusData = msg.data as { status?: string; booking?: { status?: string } };
+        playToneForBookingStatus(
+          msg.event === "booking_cancelled" ? "cancelled" : statusData?.status ?? statusData?.booking?.status
+        );
         void loadInitial();
       }
     });
@@ -144,21 +157,35 @@ export function RideTrackingScreen({ bookingId, onBack }: RideTrackingScreenProp
       ? { latitude: tracking.driver.latitude, longitude: tracking.driver.longitude }
       : null;
 
+  const sheetMaxHeight = isKeyboardVisible
+    ? Math.max(240, windowHeight * 0.65)
+    : Math.max(260, windowHeight * 0.52);
+
   return (
-    <View style={styles.root}>
-      <NativeRideMap
-        pickup={{ latitude: booking.pickup_latitude, longitude: booking.pickup_longitude, title: "Pickup" }}
-        dropoff={{ latitude: booking.dropoff_latitude, longitude: booking.dropoff_longitude, title: "Dropoff" }}
-        driver={driverLoc}
-        polyline={tracking?.booking?.route_polyline}
-      />
+    <View ref={containerRef} style={[styles.root, { paddingBottom: keyboardOverlap }]}>
+      <View style={[styles.mapWrap, { minHeight: isKeyboardVisible ? 90 : 180 }]}>
+        <NativeRideMap
+          pickup={{ latitude: booking.pickup_latitude, longitude: booking.pickup_longitude, title: "Pickup" }}
+          dropoff={{ latitude: booking.dropoff_latitude, longitude: booking.dropoff_longitude, title: "Dropoff" }}
+          driver={driverLoc}
+          polyline={tracking?.booking?.route_polyline}
+        />
 
-      <TouchableOpacity style={styles.backBtn} onPress={onBack}>
-        <Ionicons name="arrow-back" size={20} color={COLORS.text} />
-      </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.backBtn, { top: Math.max(insets.top + 8, 42) }]}
+          onPress={onBack}
+        >
+          <Ionicons name="arrow-back" size={20} color={COLORS.text} />
+        </TouchableOpacity>
+      </View>
 
-      <View style={styles.sheet}>
-        <ScrollView showsVerticalScrollIndicator={false}>
+      <View style={[styles.sheet, { maxHeight: sheetMaxHeight, paddingBottom: Math.max(insets.bottom, SPACING.md) }]}>
+        <ScrollView
+          ref={scrollRef}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+        >
           <View style={styles.headerRow}>
             <View>
               <Text style={styles.title}>Ride #{booking.id}</Text>
@@ -229,6 +256,7 @@ export function RideTrackingScreen({ bookingId, onBack }: RideTrackingScreenProp
                 placeholderTextColor={COLORS.textDim}
                 value={comment}
                 onChangeText={setComment}
+                onFocus={() => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120)}
               />
               <TouchableOpacity style={styles.payBtn} onPress={handleRate}>
                 <Text style={styles.payText}>Submit Rating</Text>
@@ -243,10 +271,11 @@ export function RideTrackingScreen({ bookingId, onBack }: RideTrackingScreenProp
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.bg },
+  mapWrap: { flex: 1, position: "relative" },
   center: { flex: 1, backgroundColor: COLORS.bg, alignItems: "center", justifyContent: "center" },
   backBtn: {
     position: "absolute",
-    top: 52,
+    top: 48,
     left: 16,
     width: 42,
     height: 42,
@@ -258,17 +287,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   sheet: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    maxHeight: "52%",
+    marginTop: -18,
     backgroundColor: COLORS.surface,
     borderTopLeftRadius: RADIUS.xl,
     borderTopRightRadius: RADIUS.xl,
     borderTopWidth: 1,
     borderColor: COLORS.border,
-    padding: SPACING.lg,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.lg,
   },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   title: { color: COLORS.text, fontSize: 18, fontWeight: "800" },
