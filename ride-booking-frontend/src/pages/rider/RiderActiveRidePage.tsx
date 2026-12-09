@@ -13,6 +13,7 @@ import { useSimulatedRideProgress } from "@/hooks/useSimulatedRideProgress";
 import { useWebSocketEvent } from "@/hooks/useWebSocket";
 import { bookingService } from "@/services/booking.service";
 import { driverService } from "@/services/driver.service";
+import { paymentService } from "@/services/payment.service";
 import { toast } from "@/store/toastStore";
 import type { Booking, BookingStatus, SharedRideGroupSummary } from "@/types";
 import {
@@ -32,6 +33,7 @@ export function RiderActiveRidePage() {
   const [error, setError] = useState<string | null>(null);
   const [otp, setOtp] = useState("");
   const [updating, setUpdating] = useState(false);
+  const [confirmingCash, setConfirmingCash] = useState(false);
 
   useWebSocketEvent<{ shared_group?: SharedRideGroupSummary }>("shared_ride_updated", (data) => {
     const group = data?.shared_group;
@@ -300,14 +302,46 @@ export function RiderActiveRidePage() {
             )}
 
             {ride.status === "in_progress" && (
-              <Button
-                className="w-full"
-                size="lg"
-                disabled={updating}
-                onClick={() => void handleStatusUpdate("completed")}
-              >
-                Complete Trip
-              </Button>
+              <div className="space-y-2.5">
+                {ride.payment_status !== "paid" && (
+                  <Button
+                    variant="outline"
+                    className="w-full border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+                    size="lg"
+                    disabled={confirmingCash}
+                    onClick={async () => {
+                      setConfirmingCash(true);
+                      try {
+                        const res = await paymentService.confirmCash({
+                          booking_id: ride.id,
+                          amount_received: ride.final_fare ?? ride.estimated_fare,
+                        });
+                        toast.success(
+                          "Cash Received Confirmed",
+                          `₹${res.data.amount.toFixed(0)} recorded · Platform commission ₹${res.data.platform_commission.toFixed(2)}`
+                        );
+                        setRide((prev) => (prev ? { ...prev, payment_status: "paid" } : prev));
+                      } catch (err) {
+                        toast.error("Cash confirmation failed", handleAppError(err, "RiderActive.cash").message);
+                      } finally {
+                        setConfirmingCash(false);
+                      }
+                    }}
+                  >
+                    {confirmingCash
+                      ? "Confirming Cash..."
+                      : `Cash Received (${formatCurrency(ride.final_fare ?? ride.estimated_fare)})`}
+                  </Button>
+                )}
+                <Button
+                  className="w-full"
+                  size="lg"
+                  disabled={updating}
+                  onClick={() => void handleStatusUpdate("completed")}
+                >
+                  Complete Trip
+                </Button>
+              </div>
             )}
           </CardContent>
         </Card>

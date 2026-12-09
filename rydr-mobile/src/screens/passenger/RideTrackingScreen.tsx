@@ -264,9 +264,18 @@ export function RideTrackingScreen({ bookingId, onBack }: RideTrackingScreenProp
           )}
 
           {booking.status === "completed" && booking.payment_status !== "paid" && (
-            <TouchableOpacity style={styles.payBtn} onPress={handlePayWallet} disabled={paying}>
-              <Text style={styles.payText}>{paying ? "Processing..." : "Pay with Rydr Wallet"}</Text>
-            </TouchableOpacity>
+            <View style={{ gap: 8 }}>
+              {booking.preferred_payment_method === "cash" && (
+                <View style={styles.otpBanner}>
+                  <Text style={styles.otpLabel}>
+                    Cash Pending · Pay ₹{booking.final_fare.toFixed(0)} directly to driver
+                  </Text>
+                </View>
+              )}
+              <TouchableOpacity style={styles.payBtn} onPress={handlePayWallet} disabled={paying}>
+                <Text style={styles.payText}>{paying ? "Processing..." : "Pay with Rydr Wallet"}</Text>
+              </TouchableOpacity>
+            </View>
           )}
 
           {booking.status === "completed" && !rated && (

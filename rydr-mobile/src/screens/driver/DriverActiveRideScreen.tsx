@@ -22,7 +22,7 @@ import { StatusBadge } from "../../components/StatusBadge";
 import { COLORS, RADIUS, SPACING } from "../../constants/theme";
 import { useKeyboardInset } from "../../hooks/useKeyboardInset";
 import { getApiErrorMessage } from "../../services/api";
-import { bookingApi, driverApi } from "../../services/endpoints";
+import { bookingApi, driverApi, paymentApi } from "../../services/endpoints";
 import { playNotificationTone, playToneForBookingStatus } from "../../services/notificationSound";
 import { mobileSocket } from "../../services/websocket";
 import { useT } from "../../store/languageStore";
@@ -35,6 +35,7 @@ export function DriverActiveRideScreen() {
   const [driverCoords, setDriverCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [otp, setOtp] = useState("");
   const [acting, setActing] = useState(false);
+  const [confirmingCash, setConfirmingCash] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const insets = useSafeAreaInsets();
@@ -238,13 +239,44 @@ export function DriverActiveRideScreen() {
         )}
 
         {ride.status === "in_progress" && (
-          <TouchableOpacity
-            style={[styles.actionBtn, { backgroundColor: COLORS.success }]}
-            onPress={() => void handleStatus("completed")}
-            disabled={acting}
-          >
-            <Text style={styles.actionText}>{t.completeTrip}</Text>
-          </TouchableOpacity>
+          <>
+            {ride.payment_status !== "paid" && (
+              <TouchableOpacity
+                style={[styles.actionBtn, { backgroundColor: COLORS.surfaceElevated, borderWidth: 1, borderColor: COLORS.success }]}
+                onPress={async () => {
+                  setConfirmingCash(true);
+                  try {
+                    const res = await paymentApi.confirmCash({
+                      booking_id: ride.id,
+                      amount_received: ride.final_fare,
+                    });
+                    void playNotificationTone("booking_confirmed");
+                    Alert.alert(
+                      "Cash Confirmed",
+                      `₹${res.data.amount.toFixed(0)} received · Commission ₹${res.data.platform_commission.toFixed(2)}`
+                    );
+                    setRide((prev) => (prev ? { ...prev, payment_status: "paid" } : prev));
+                  } catch (err) {
+                    Alert.alert("Cash confirmation failed", getApiErrorMessage(err));
+                  } finally {
+                    setConfirmingCash(false);
+                  }
+                }}
+                disabled={confirmingCash}
+              >
+                <Text style={[styles.actionText, { color: COLORS.success }]}>
+                  {confirmingCash ? "Confirming..." : `Cash Received (₹${ride.final_fare.toFixed(0)})`}
+                </Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              style={[styles.actionBtn, { backgroundColor: COLORS.success }]}
+              onPress={() => void handleStatus("completed")}
+              disabled={acting}
+            >
+              <Text style={styles.actionText}>{t.completeTrip}</Text>
+            </TouchableOpacity>
+          </>
         )}
         </ScrollView>
       </View>

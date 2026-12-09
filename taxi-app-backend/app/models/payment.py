@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import DateTime, Float, ForeignKey, String, Text, func
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -21,10 +21,24 @@ class PaymentTransaction(Base):
         index=True,
         nullable=False,
     )
+    driver_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
     order_id: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
     payment_id: Mapped[str | None] = mapped_column(String(100), index=True, nullable=True)
     signature: Mapped[str | None] = mapped_column(String(255), nullable=True)
     amount: Mapped[float] = mapped_column(Float, nullable=False)
+    commission_rate: Mapped[float] = mapped_column(Float, default=0.0, server_default="0.0", nullable=False)
+    platform_commission: Mapped[float] = mapped_column(Float, default=0.0, server_default="0.0", nullable=False)
+    driver_earning: Mapped[float] = mapped_column(Float, default=0.0, server_default="0.0", nullable=False)
+    commission_recorded: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    confirmed_by_driver_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     currency: Mapped[str] = mapped_column(String(10), default="INR", server_default="INR", nullable=False)
     method: Mapped[str] = mapped_column(String(30), default="razorpay", server_default="razorpay", nullable=False)
     gateway: Mapped[str] = mapped_column(String(30), default="razorpay", server_default="razorpay", nullable=False)

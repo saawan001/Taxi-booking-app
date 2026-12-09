@@ -269,6 +269,45 @@ export const paymentApi = {
     api.post<{ wallet_balance: number; added_amount: number }>(ENDPOINTS.PAYMENTS.WALLET_TOPUP, {
       amount,
     }),
+  confirmCash: (payload: { booking_id: number; amount_received?: number; notes?: string }) =>
+    api.post<{
+      booking_id: number;
+      transaction_id: number;
+      order_id: string;
+      amount: number;
+      platform_commission: number;
+      driver_earning: number;
+      status: string;
+    }>("/api/payments/confirm-cash/", payload),
+  getDriverSummary: () =>
+    api.get<{
+      completed_rides: number;
+      total_cash_collected: number;
+      total_online_earnings: number;
+      total_commission_payable: number;
+      outstanding_commission: number;
+      wallet_balance: number;
+      commission_rate: number;
+      pending_cash_rides: Array<{
+        booking_id: number;
+        pickup_address: string;
+        dropoff_address: string;
+        final_fare: number;
+        status: string;
+        payment_status: string;
+      }>;
+      settlements: Array<{
+        id: number;
+        driver_id: number;
+        amount: number;
+        method: string;
+        reference_id?: string;
+        status: string;
+        created_at: string;
+      }>;
+    }>("/api/payments/driver/summary/"),
+  settleCommission: (payload: { amount: number; method: string; notes?: string }) =>
+    api.post("/api/payments/driver/settle/", payload),
 };
 
 export const userApi = {

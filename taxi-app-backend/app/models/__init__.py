@@ -1,8 +1,10 @@
 from app.models.booking import Booking
 from app.models.booking_rejection import BookingRejection
+from app.models.commission_settlement import CommissionSettlement
 from app.models.coupon import Coupon
 from app.models.driver_document import DocumentType, DriverDocument, VerificationStatus
 from app.models.driver_location import DriverLocationLog
+from app.models.financial_audit_log import FinancialAuditLog
 from app.models.notification import Notification
 from app.models.otp import Otp, OtpPurpose
 from app.models.payment import PaymentTransaction
@@ -24,6 +26,8 @@ __all__ = [
     "Coupon",
     "Booking",
     "BookingRejection",
+    "CommissionSettlement",
+    "FinancialAuditLog",
     "DriverLocationLog",
     "Otp",
     "OtpPurpose",

@@ -102,6 +102,12 @@ class User(Base):
         default=Decimal("0.00"),
         nullable=False,
     )
+    commission_due: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2),
+        default=Decimal("0.00"),
+        server_default="0.00",
+        nullable=False,
+    )
     
     # Driver-specific location & vehicle fields
     license_number: Mapped[str | None] = mapped_column(String(100), nullable=True)

@@ -16,6 +16,7 @@ from app.models.booking import Booking
 from app.models.payment import PaymentTransaction
 from app.models.platform_setting import PlatformSetting
 from app.models.user import User, UserRole
+from app.modules.payment import finance_service
 from app.modules.payment.schema import (
     CreatePaymentOrderRequest,
     RefundPaymentRequest,
@@ -113,10 +114,29 @@ async def create_payment_order(
         }
 
     if method == "cash":
+        existing_cash = db.execute(
+            select(PaymentTransaction).where(
+                PaymentTransaction.booking_id == booking.id,
+                PaymentTransaction.gateway == "cash",
+                PaymentTransaction.status == "pending",
+            )
+        ).scalar_one_or_none()
+        if existing_cash:
+            return {
+                "order_id": existing_cash.order_id,
+                "amount": existing_cash.amount,
+                "currency": existing_cash.currency,
+                "method": existing_cash.method,
+                "gateway": existing_cash.gateway,
+                "booking_id": existing_cash.booking_id,
+                "key_id": None,
+                "status": existing_cash.status,
+            }
         order_id = f"csh_ord_{uuid4().hex[:14]}"
         tx = PaymentTransaction(
             booking_id=booking.id,
             user_id=booking.customer_id,
+            driver_id=booking.driver_id,
             order_id=order_id,
             amount=amount,
             currency="INR",
@@ -125,6 +145,7 @@ async def create_payment_order(
             status="pending",
         )
         db.add(tx)
+        booking.preferred_payment_method = "cash"
         db.commit()
         db.refresh(tx)
         return {
@@ -238,6 +259,11 @@ def verify_payment(
 
     if tx.status == "paid":
         return tx
+    if booking.payment_status == "paid":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Payment has already been completed for this booking",
+        )
 
     if tx.gateway == "wallet":
         if not (is_owner or is_admin):
@@ -251,22 +277,44 @@ def verify_payment(
         tx.payment_id = payload.payment_id or f"wlt_pay_{uuid4().hex[:12]}"
         tx.status = "paid"
         booking.payment_status = "paid"
-        _credit_driver_for_booking(db, booking, float(tx.amount))
+        finance_service.apply_ride_commission(
+            db, tx=tx, booking=booking, is_cash=False, actor_id=current_user.id
+        )
+        finance_service.record_audit_log(
+            db,
+            action="wallet_payment_verified",
+            amount=float(tx.amount),
+            actor_id=current_user.id,
+            driver_id=booking.driver_id,
+            booking_id=booking.id,
+            transaction_id=tx.id,
+            details=f"Wallet payment ₹{tx.amount:.2f} verified",
+        )
 
     elif tx.gateway == "cash":
-        if not (is_owner or is_assigned_driver or is_admin):
+        if not (is_assigned_driver or is_admin):
             raise HTTPException(
                 status_code=403,
-                detail="Not authorized to confirm cash payment for this booking",
-            )
-        if is_owner and not (is_assigned_driver or is_admin) and booking.status not in ("in_progress", "completed"):
-            raise HTTPException(
-                status_code=400,
-                detail="Cash payment can be recorded once the ride is in progress or completed",
+                detail="Only the assigned driver or admin can confirm cash payment",
             )
         tx.payment_id = payload.payment_id or f"csh_pay_{uuid4().hex[:12]}"
         tx.status = "paid"
+        tx.confirmed_by_driver_id = current_user.id
+        tx.confirmed_at = datetime.now(timezone.utc)
         booking.payment_status = "paid"
+        finance_service.apply_ride_commission(
+            db, tx=tx, booking=booking, is_cash=True, actor_id=current_user.id
+        )
+        finance_service.record_audit_log(
+            db,
+            action="cash_payment_confirmed",
+            amount=float(tx.amount),
+            actor_id=current_user.id,
+            driver_id=booking.driver_id,
+            booking_id=booking.id,
+            transaction_id=tx.id,
+            details=f"Cash payment ₹{tx.amount:.2f} confirmed",
+        )
 
     elif tx.gateway == "razorpay":
         if not (is_owner or is_admin):
@@ -288,6 +336,16 @@ def verify_payment(
         ).hexdigest()
         if not hmac.compare_digest(expected_sig, payload.signature):
             tx.status = "failed"
+            finance_service.record_audit_log(
+                db,
+                action="online_payment_failed",
+                amount=float(tx.amount),
+                actor_id=current_user.id,
+                driver_id=booking.driver_id,
+                booking_id=booking.id,
+                transaction_id=tx.id,
+                details="Invalid Razorpay signature",
+            )
             db.commit()
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -297,7 +355,19 @@ def verify_payment(
         tx.signature = payload.signature
         tx.status = "paid"
         booking.payment_status = "paid"
-        _credit_driver_for_booking(db, booking, float(tx.amount))
+        finance_service.apply_ride_commission(
+            db, tx=tx, booking=booking, is_cash=False, actor_id=current_user.id
+        )
+        finance_service.record_audit_log(
+            db,
+            action="online_payment_verified",
+            amount=float(tx.amount),
+            actor_id=current_user.id,
+            driver_id=booking.driver_id,
+            booking_id=booking.id,
+            transaction_id=tx.id,
+            details=f"Razorpay payment {payload.payment_id} verified",
+        )
 
     create_notification(
         db,
@@ -412,6 +482,17 @@ async def refund_payment(
     tx.refunded_at = datetime.now(timezone.utc)
     if booking:
         booking.payment_status = "refunded"
+
+    finance_service.record_audit_log(
+        db,
+        action="payment_refunded",
+        amount=float(tx.amount),
+        actor_id=current_user.id,
+        driver_id=tx.driver_id,
+        booking_id=tx.booking_id,
+        transaction_id=tx.id,
+        details=tx.refund_reason or f"Refunded {tx.amount:.2f} {tx.currency}",
+    )
 
     create_notification(
         db,

@@ -40,13 +40,18 @@ class PaymentTransactionResponse(BaseModel):
     id: int
     booking_id: int
     user_id: int
+    driver_id: Optional[int] = None
     order_id: str
     payment_id: Optional[str] = None
     amount: float
+    commission_rate: float = 0.0
+    platform_commission: float = 0.0
+    driver_earning: float = 0.0
     currency: str
     method: str
     gateway: str
     status: str
+    confirmed_at: Optional[datetime] = None
     refund_id: Optional[str] = None
     refund_reason: Optional[str] = None
     refunded_at: Optional[datetime] = None
@@ -54,6 +59,27 @@ class PaymentTransactionResponse(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ConfirmCashPaymentRequest(BaseModel):
+    booking_id: int = Field(..., ge=1)
+    amount_received: Optional[float] = Field(default=None, gt=0)
+    notes: Optional[str] = Field(default=None, max_length=300)
+
+
+class DriverSettlementRequest(BaseModel):
+    amount: float = Field(..., gt=0)
+    method: str = Field(default="wallet", description="wallet | online | cash_to_admin | bank_transfer")
+    reference_id: Optional[str] = Field(default=None, max_length=120)
+    notes: Optional[str] = Field(default=None, max_length=300)
+
+
+class AdminSettleDriverRequest(BaseModel):
+    driver_id: int = Field(..., ge=1)
+    amount: float = Field(..., gt=0)
+    method: str = Field(default="cash_to_admin")
+    reference_id: Optional[str] = Field(default=None, max_length=120)
+    notes: Optional[str] = Field(default=None, max_length=300)
 
 
 class PaginatedPaymentHistoryResponse(BaseModel):

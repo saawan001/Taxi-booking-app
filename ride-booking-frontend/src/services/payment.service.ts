@@ -61,4 +61,129 @@ export const paymentService = {
       status: string;
       paid_at: string;
     }>(`/api/payments/${transactionId}/receipt/`),
+
+  confirmCash: (payload: { booking_id: string | number; amount_received?: number; notes?: string }) =>
+    api.post<{
+      booking_id: number;
+      transaction_id: number;
+      order_id: string;
+      amount: number;
+      platform_commission: number;
+      driver_earning: number;
+      status: string;
+      confirmed_at?: string;
+    }>("/api/payments/confirm-cash/", {
+      ...payload,
+      booking_id: Number(payload.booking_id) || payload.booking_id,
+    }),
+
+  getDriverSummary: () =>
+    api.get<{
+      completed_rides: number;
+      total_cash_collected: number;
+      total_online_earnings: number;
+      total_commission_payable: number;
+      outstanding_commission: number;
+      wallet_balance: number;
+      commission_rate: number;
+      pending_cash_rides: Array<{
+        booking_id: number;
+        pickup_address: string;
+        dropoff_address: string;
+        final_fare: number;
+        status: string;
+        payment_status: string;
+      }>;
+      settlements: Array<{
+        id: number;
+        driver_id: number;
+        amount: number;
+        method: string;
+        reference_id?: string;
+        status: string;
+        notes?: string;
+        created_at: string;
+      }>;
+      recent_transactions: Array<{
+        id: number;
+        booking_id: number;
+        amount: number;
+        platform_commission: number;
+        driver_earning: number;
+        method: string;
+        gateway: string;
+        status: string;
+        confirmed_at?: string;
+        created_at: string;
+      }>;
+    }>("/api/payments/driver/summary/"),
+
+  settleDriverCommission: (payload: {
+    amount: number;
+    method: string;
+    reference_id?: string;
+    notes?: string;
+  }) => api.post("/api/payments/driver/settle/", payload),
+
+  getAdminOverview: () =>
+    api.get<{
+      commission_rate: number;
+      total_ride_revenue: number;
+      total_online_payments: number;
+      total_cash_payments: number;
+      total_platform_commission: number;
+      total_driver_earnings: number;
+      total_outstanding_commissions: number;
+      status_counts: { pending: number; paid: number; failed: number; refunded: number };
+      driver_reports: Array<{
+        driver_id: number;
+        driver_name: string;
+        email: string;
+        phone: string;
+        completed_rides: number;
+        cash_collected: number;
+        online_earnings: number;
+        commission_payable: number;
+        outstanding_commission: number;
+        wallet_balance: number;
+      }>;
+      daily_reports: Array<{
+        date: string;
+        revenue: number;
+        commission: number;
+        cash: number;
+        online: number;
+      }>;
+      settlements: Array<{
+        id: number;
+        driver_id: number;
+        driver_name: string;
+        amount: number;
+        method: string;
+        reference_id?: string;
+        status: string;
+        notes?: string;
+        created_at: string;
+      }>;
+      audit_logs: Array<{
+        id: number;
+        actor_id?: number;
+        driver_id?: number;
+        booking_id?: number;
+        transaction_id?: number;
+        settlement_id?: number;
+        action: string;
+        amount: number;
+        details?: string;
+        created_at: string;
+      }>;
+    }>("/api/payments/admin/overview/"),
+
+  adminSettleDriver: (payload: {
+    driver_id: number;
+    amount: number;
+    method: string;
+    reference_id?: string;
+    notes?: string;
+  }) => api.post("/api/payments/admin/settle-driver/", payload),
 };

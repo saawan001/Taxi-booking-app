@@ -3,13 +3,17 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user, require_admin, require_driver
 from app.db.session import get_db
 from app.models.user import User
+from app.modules.payment import finance_service
 from app.modules.payment import service as payment_service
 from app.modules.payment.schema import (
+    AdminSettleDriverRequest,
+    ConfirmCashPaymentRequest,
     CreatePaymentOrderRequest,
     CreatePaymentOrderResponse,
+    DriverSettlementRequest,
     PaginatedPaymentHistoryResponse,
     PaymentReceiptResponse,
     PaymentTransactionResponse,
@@ -134,6 +138,139 @@ def wallet_topup(
     current_user: User = Depends(get_current_user),
 ):
     return payment_service.topup_wallet(db, current_user=current_user, payload=payload)
+
+
+@router.post(
+    "/confirm-cash/",
+    status_code=status.HTTP_200_OK,
+    summary="Driver (or admin) confirms cash payment received for a ride",
+)
+@router.post(
+    "/confirm-cash",
+    status_code=status.HTTP_200_OK,
+    include_in_schema=False,
+)
+def confirm_cash_payment(
+    payload: ConfirmCashPaymentRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return finance_service.confirm_cash_payment(
+        db,
+        current_user=current_user,
+        booking_id=payload.booking_id,
+        amount_received=payload.amount_received,
+        notes=payload.notes,
+    )
+
+
+@router.get(
+    "/driver/summary/",
+    status_code=status.HTTP_200_OK,
+    summary="Driver financial summary, cash/online earnings, pending cash confirmations & settlements",
+)
+@router.get(
+    "/driver/summary",
+    status_code=status.HTTP_200_OK,
+    include_in_schema=False,
+)
+def driver_financial_summary(
+    db: Session = Depends(get_db),
+    current_driver: User = Depends(require_driver),
+):
+    return finance_service.get_driver_financial_summary(db, current_driver)
+
+
+@router.post(
+    "/driver/settle/",
+    status_code=status.HTTP_201_CREATED,
+    summary="Driver settles outstanding platform commission",
+)
+@router.post(
+    "/driver/settle",
+    status_code=status.HTTP_201_CREATED,
+    include_in_schema=False,
+)
+def driver_settle_commission(
+    payload: DriverSettlementRequest,
+    db: Session = Depends(get_db),
+    current_driver: User = Depends(require_driver),
+):
+    s = finance_service.settle_driver_commission(
+        db,
+        driver=current_driver,
+        amount=payload.amount,
+        method=payload.method,
+        actor=current_driver,
+        reference_id=payload.reference_id,
+        notes=payload.notes,
+    )
+    return {
+        "id": s.id,
+        "driver_id": s.driver_id,
+        "amount": s.amount,
+        "method": s.method,
+        "reference_id": s.reference_id,
+        "status": s.status,
+        "created_at": s.created_at,
+    }
+
+
+@router.get(
+    "/admin/overview/",
+    status_code=status.HTTP_200_OK,
+    summary="Admin payment, commission, driver-wise & date-wise financial overview",
+)
+@router.get(
+    "/admin/overview",
+    status_code=status.HTTP_200_OK,
+    include_in_schema=False,
+)
+def admin_financial_overview(
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+):
+    return finance_service.get_admin_financial_overview(db)
+
+
+@router.post(
+    "/admin/settle-driver/",
+    status_code=status.HTTP_201_CREATED,
+    summary="Admin records/approves a driver commission settlement",
+)
+@router.post(
+    "/admin/settle-driver",
+    status_code=status.HTTP_201_CREATED,
+    include_in_schema=False,
+)
+def admin_settle_driver(
+    payload: AdminSettleDriverRequest,
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    driver = db.get(User, payload.driver_id)
+    if not driver:
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Driver not found")
+    s = finance_service.settle_driver_commission(
+        db,
+        driver=driver,
+        amount=payload.amount,
+        method=payload.method,
+        actor=current_admin,
+        reference_id=payload.reference_id,
+        notes=payload.notes,
+    )
+    return {
+        "id": s.id,
+        "driver_id": s.driver_id,
+        "amount": s.amount,
+        "method": s.method,
+        "reference_id": s.reference_id,
+        "status": s.status,
+        "created_at": s.created_at,
+    }
 
 
 @router.get(

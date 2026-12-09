@@ -283,6 +283,14 @@ export function RideDetailPage() {
         amount: booking.final_fare ?? booking.estimated_fare,
         method: paymentMethod,
       });
+      if (paymentMethod === "cash") {
+        toast.info(
+          "Pay cash to your driver",
+          `Please pay ${formatCurrency(booking.final_fare ?? booking.estimated_fare)} directly to your driver. Status updates once the driver confirms receipt.`
+        );
+        void loadBooking();
+        return;
+      }
       await paymentService.verify({
         booking_id: booking.id,
         order_id: orderRes.data.order_id,
