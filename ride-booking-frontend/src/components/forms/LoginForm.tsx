@@ -185,14 +185,9 @@ export function LoginForm({
 
   const handleGoogleSignIn = async () => {
     if (!supportsOtp || googleLoading) return;
-    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
-    if (!clientId) {
-      toast.info(
-        "Google Sign-In setup required",
-        "Set VITE_GOOGLE_CLIENT_ID in your Vercel/frontend environment variables to enable Google OAuth."
-      );
-      return;
-    }
+    const clientId =
+      (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ||
+      "1017437002915-dtg8m7jfpe7deg69jchhuvkvi2l9f6pg.apps.googleusercontent.com";
 
     setGoogleLoading(true);
     try {

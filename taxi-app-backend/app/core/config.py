@@ -50,11 +50,11 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str = ""
     GROQ_MODEL: str = "llama-3.1-8b-instant"
 
-    # Google OAuth 2.0 (keep GOOGLE_CLIENT_SECRET on backend only)
-    GOOGLE_CLIENT_ID: str = ""
+    # Google OAuth 2.0 (keep GOOGLE_CLIENT_SECRET on backend only via env var)
+    GOOGLE_CLIENT_ID: str = "1017437002915-dtg8m7jfpe7deg69jchhuvkvi2l9f6pg.apps.googleusercontent.com"
     GOOGLE_CLIENT_SECRET: str = ""
-    GOOGLE_ANDROID_CLIENT_ID: str = ""
-    GOOGLE_IOS_CLIENT_ID: str = ""
+    GOOGLE_ANDROID_CLIENT_ID: str = "1017437002915-me0qvs8m8ldq62jdh5b2njuc2h0q6s2f.apps.googleusercontent.com"
+    GOOGLE_IOS_CLIENT_ID: str = "1017437002915-lasr1dk89vbmd6d8cm62i3m5e8qt29mg.apps.googleusercontent.com"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
