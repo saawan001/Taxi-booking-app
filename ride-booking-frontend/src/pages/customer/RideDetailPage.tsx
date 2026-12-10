@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Banknote, CheckCircle2, Clock, Navigation, Phone, Star, Wallet } from "lucide-react";
+import { AlertTriangle, Banknote, CheckCircle2, Clock, Navigation, Phone, Share2, ShieldCheck, Star, Wallet } from "lucide-react";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingSpinner } from "@/components/common/LoadingSpinner";
@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useSimulatedRideProgress } from "@/hooks/useSimulatedRideProgress";
 import { bookingService } from "@/services/booking.service";
+import { familyService } from "@/services/family.service";
 import { managerService } from "@/services/manager.service";
 import { paymentService } from "@/services/payment.service";
 import { createBookingTrackingSocket } from "@/services/websocket";
@@ -444,6 +445,28 @@ export function RideDetailPage() {
               </div>
             )}
 
+            {(booking.passenger_name || booking.women_driver_preferred || booking.senior_assistance_needed) && (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#FACC15]/25 bg-[#FACC15]/10 px-4 py-2.5 text-xs text-zinc-200">
+                <ShieldCheck className="h-4 w-4 text-[#FACC15]" />
+                {booking.passenger_name && (
+                  <span>
+                    Booked for: <strong className="text-white">{booking.passenger_name}</strong>
+                    {booking.passenger_phone ? ` (${booking.passenger_phone})` : ""}
+                  </span>
+                )}
+                {booking.women_driver_preferred && (
+                  <span className="rounded-full bg-pink-500/20 px-2 py-0.5 text-[11px] font-semibold text-pink-200">
+                    Women Driver Pref
+                  </span>
+                )}
+                {booking.senior_assistance_needed && (
+                  <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
+                    Senior Assistance
+                  </span>
+                )}
+              </div>
+            )}
+
             {booking.driver && (
               <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] p-4">
                 <div>
@@ -478,6 +501,49 @@ export function RideDetailPage() {
             )}
 
             <div className="flex flex-wrap gap-3 pt-2">
+              {isActive && (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      const shareUrl = booking.share_token
+                        ? `${window.location.origin}/customer/ride/${booking.id}?token=${booking.share_token}`
+                        : `${window.location.origin}/customer/ride/${booking.id}`;
+                      void navigator.clipboard?.writeText(shareUrl);
+                      toast.success("Trip link copied", "Share this live tracking link with family.");
+                    }}
+                  >
+                    <Share2 className="h-4 w-4" />
+                    Share Trip Link
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    onClick={() => {
+                      void familyService
+                        .triggerSos({
+                          booking_id: Number(booking.id),
+                          latitude: booking.pickup_latitude,
+                          longitude: booking.pickup_longitude,
+                          message: "Emergency SOS triggered from live ride",
+                        })
+                        .then((res) => {
+                          toast.error(
+                            "SOS Alert Sent!",
+                            res.data.contacts_notified
+                              ? `${res.data.contacts_notified} emergency contact(s) & safety team alerted.`
+                              : "Emergency contacts & safety team alerted."
+                          );
+                        })
+                        .catch((err) => handleAppError(err, "Failed to trigger SOS"));
+                    }}
+                  >
+                    <AlertTriangle className="h-4 w-4" />
+                    SOS Alert
+                  </Button>
+                </>
+              )}
               {isActive && booking.status !== "in_progress" && (
                 <Button variant="destructive" onClick={() => setCancelOpen(true)}>
                   Cancel Ride

@@ -21,6 +21,7 @@ import { CustomerNotificationsPage } from "@/pages/customer/CustomerNotification
 import { CustomerPaymentsPage } from "@/pages/customer/CustomerPaymentsPage";
 import { CustomerProfilePage } from "@/pages/customer/CustomerProfilePage";
 import { CustomerSupportPage } from "@/pages/customer/CustomerSupportPage";
+import { CustomerFamilySafetyPage } from "@/pages/customer/CustomerFamilySafetyPage";
 import { LandingPage } from "@/pages/customer/LandingPage";
 import { MyRidesPage } from "@/pages/customer/MyRidesPage";
 import { RideDetailPage } from "@/pages/customer/RideDetailPage";
@@ -82,6 +83,7 @@ export default function App() {
                 <Route path="/customer/payments" element={<CustomerPaymentsPage />} />
                 <Route path="/customer/profile" element={<CustomerProfilePage />} />
                 <Route path="/customer/notifications" element={<CustomerNotificationsPage />} />
+                <Route path="/customer/family-safety" element={<CustomerFamilySafetyPage />} />
                 <Route path="/customer/support" element={<CustomerSupportPage />} />
               </Route>
             </Route>

@@ -239,6 +239,13 @@ export interface Booking {
   seats_booked?: number;
   original_solo_fare?: number;
   shared_group?: SharedRideGroupSummary | null;
+  family_member_id?: number | null;
+  passenger_name?: string | null;
+  passenger_phone?: string | null;
+  women_driver_preferred?: boolean;
+  senior_assistance_needed?: boolean;
+  guardian_notes?: string | null;
+  share_token?: string | null;
   created_at: string;
   updated_at?: string;
 }

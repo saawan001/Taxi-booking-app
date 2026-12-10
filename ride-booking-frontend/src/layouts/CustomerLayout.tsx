@@ -9,6 +9,7 @@ import {
   MapPin,
   Menu,
   ShieldAlert,
+  ShieldCheck,
   User,
   X,
 } from "lucide-react";
@@ -34,6 +35,7 @@ export function CustomerLayout() {
     { to: "/customer/my-rides", label: tNav.myRides, icon: Car },
     { to: "/customer/payments", label: tNav.payments, icon: CreditCard },
     { to: "/customer/notifications", label: tNav.alerts, icon: Bell },
+    { to: "/customer/family-safety", label: "Family & Safety", icon: ShieldCheck },
     { to: "/customer/support", label: tNav.support, icon: HelpCircle },
     { to: "/customer/profile", label: tNav.profile, icon: User },
   ];

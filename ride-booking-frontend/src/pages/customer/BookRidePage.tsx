@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -11,6 +11,7 @@ import {
   Loader2,
   MapPin,
   Navigation,
+  ShieldCheck,
   Sparkles,
   Tag,
   Users,
@@ -29,6 +30,7 @@ import { Label } from "@/components/ui/label";
 import { aiService } from "@/services/ai.service";
 import { bookingService } from "@/services/booking.service";
 import { driverService } from "@/services/driver.service";
+import { familyService, type FamilyMember } from "@/services/family.service";
 import { locationService } from "@/services/location.service";
 import { userService } from "@/services/user.service";
 import { vehicleService } from "@/services/vehicle.service";
@@ -113,6 +115,15 @@ export function BookRidePage() {
   const [splitMode, setSplitMode] = useState<"equal" | "distance_proportional">("equal");
   const [seatsBooked, setSeatsBooked] = useState<number>(1);
   const [sharedPreview, setSharedPreview] = useState<SharedFarePreviewResponse | null>(null);
+  const [searchParams] = useSearchParams();
+  const [familyMembers, setFamilyMembers] = useState<FamilyMember[]>([]);
+  const [selectedFamilyMemberId, setSelectedFamilyMemberId] = useState<number | null>(() => {
+    const raw = searchParams.get("family_member_id");
+    const parsed = raw ? Number(raw) : NaN;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  });
+  const [womenDriverPreferred, setWomenDriverPreferred] = useState(false);
+  const [seniorAssistanceNeeded, setSeniorAssistanceNeeded] = useState(false);
   const [loadingSharedPreview, setLoadingSharedPreview] = useState(false);
   const [nearbyDrivers, setNearbyDrivers] = useState<
     Array<{
@@ -484,6 +495,56 @@ export function BookRidePage() {
     };
   }, [isShared, pickup, dropoff, selectedCategory, couponCode, splitMode, seatsBooked]);
 
+  useEffect(() => {
+    if (isGuest || isDemoSession()) return;
+    let cancelled = false;
+    familyService
+      .getMembers()
+      .then((res) => {
+        if (cancelled) return;
+        const list = res.data || [];
+        setFamilyMembers(list);
+        if (selectedFamilyMemberId) {
+          const match = list.find((m) => m.id === selectedFamilyMemberId);
+          if (match) {
+            setWomenDriverPreferred(Boolean(match.women_driver_preferred));
+            setSeniorAssistanceNeeded(Boolean(match.assistance_needed || match.relationship_type === "parent"));
+          }
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setFamilyMembers([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isGuest, selectedFamilyMemberId]);
+
+  useEffect(() => {
+    if (isGuest || isDemoSession()) return;
+    let cancelled = false;
+    familyService
+      .getMembers()
+      .then((res) => {
+        if (cancelled) return;
+        const list = res.data || [];
+        setFamilyMembers(list);
+        if (selectedFamilyMemberId) {
+          const match = list.find((m) => m.id === selectedFamilyMemberId);
+          if (match) {
+            setWomenDriverPreferred(Boolean(match.women_driver_preferred));
+            setSeniorAssistanceNeeded(Boolean(match.senior_assistance_needed || match.relation === "parent"));
+          }
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setFamilyMembers([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isGuest, selectedFamilyMemberId]);
+
   const handleConfirmBooking = async () => {
     if (isGuest) {
       setConfirmModalOpen(false);
@@ -526,6 +587,9 @@ export function BookRidePage() {
 
     setSubmitting(true);
     try {
+      const selectedFamilyMember = selectedFamilyMemberId
+        ? familyMembers.find((m) => m.id === selectedFamilyMemberId)
+        : undefined;
       const res = await bookingService.create({
         pickup_address: pickup.address || pickup.label,
         pickup_latitude: pickup.latitude,
@@ -542,6 +606,11 @@ export function BookRidePage() {
         fare_split_mode: splitMode,
         seats_booked: isShared ? seatsBooked : 1,
         preferred_driver_id: selectedDriverId ?? undefined,
+        family_member_id: selectedFamilyMember?.id,
+        passenger_name: selectedFamilyMember?.full_name,
+        passenger_phone: selectedFamilyMember?.phone,
+        women_driver_preferred: womenDriverPreferred,
+        senior_assistance_needed: seniorAssistanceNeeded,
       });
 
       setStoredCustomerActiveBooking(res.data);
@@ -1066,6 +1135,184 @@ export function BookRidePage() {
                         </div>
                       </div>
                     )}
+
+                    {/* Booking For (Family & Safety Preferences) */}
+                    <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                      <div className="flex items-center justify-between">
+                        <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-200">
+                          <ShieldCheck className="h-3.5 w-3.5 text-[#FACC15]" />
+                          Booking For &amp; Safety
+                        </span>
+                        {familyMembers.length === 0 && !isGuest && (
+                          <button
+                            type="button"
+                            onClick={() => navigate("/customer/family-safety")}
+                            className="cursor-pointer text-[11px] font-semibold text-[#FACC15] hover:underline"
+                          >
+                            + Add Family
+                          </button>
+                        )}
+                      </div>
+                      {familyMembers.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedFamilyMemberId(null);
+                              setWomenDriverPreferred(false);
+                              setSeniorAssistanceNeeded(false);
+                            }}
+                            className={cn(
+                              "cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                              selectedFamilyMemberId === null
+                                ? "bg-[#FACC15] text-zinc-950"
+                                : "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.12]"
+                            )}
+                          >
+                            Myself
+                          </button>
+                          {familyMembers.map((m) => {
+                            const active = selectedFamilyMemberId === m.id;
+                            return (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedFamilyMemberId(m.id);
+                                  setWomenDriverPreferred(Boolean(m.women_driver_preferred));
+                                  setSeniorAssistanceNeeded(
+                                    Boolean(m.assistance_needed || m.relationship_type === "parent")
+                                  );
+                                }}
+                                className={cn(
+                                  "cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                                  active
+                                    ? "bg-[#FACC15] text-zinc-950"
+                                    : "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.12]"
+                                )}
+                              >
+                                {m.full_name} ({m.relationship_type})
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setWomenDriverPreferred((v) => !v)}
+                          className={cn(
+                            "cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                            womenDriverPreferred
+                              ? "border-pink-400/50 bg-pink-500/20 text-pink-200"
+                              : "border-white/10 bg-white/[0.04] text-zinc-400"
+                          )}
+                        >
+                          Women Driver Pref
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSeniorAssistanceNeeded((v) => !v)}
+                          className={cn(
+                            "cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                            seniorAssistanceNeeded
+                              ? "border-amber-400/50 bg-amber-500/20 text-amber-200"
+                              : "border-white/10 bg-white/[0.04] text-zinc-400"
+                          )}
+                        >
+                          Senior Assistance
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Booking For (Family & Safety Preferences) */}
+                    <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                      <div className="flex items-center justify-between">
+                        <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-200">
+                          <ShieldCheck className="h-3.5 w-3.5 text-[#FACC15]" />
+                          Booking For &amp; Safety
+                        </span>
+                        {familyMembers.length === 0 && !isGuest && (
+                          <button
+                            type="button"
+                            onClick={() => navigate("/customer/family-safety")}
+                            className="cursor-pointer text-[11px] font-semibold text-[#FACC15] hover:underline"
+                          >
+                            + Add Family
+                          </button>
+                        )}
+                      </div>
+                      {familyMembers.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedFamilyMemberId(null);
+                              setWomenDriverPreferred(false);
+                              setSeniorAssistanceNeeded(false);
+                            }}
+                            className={cn(
+                              "cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                              selectedFamilyMemberId === null
+                                ? "bg-[#FACC15] text-zinc-950"
+                                : "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.12]"
+                            )}
+                          >
+                            Myself
+                          </button>
+                          {familyMembers.map((m) => {
+                            const active = selectedFamilyMemberId === m.id;
+                            return (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedFamilyMemberId(m.id);
+                                  setWomenDriverPreferred(Boolean(m.women_driver_preferred));
+                                  setSeniorAssistanceNeeded(
+                                    Boolean(m.senior_assistance_needed || m.relation === "parent")
+                                  );
+                                }}
+                                className={cn(
+                                  "cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                                  active
+                                    ? "bg-[#FACC15] text-zinc-950"
+                                    : "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.12]"
+                                )}
+                              >
+                                {m.full_name} ({m.relation})
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setWomenDriverPreferred((v) => !v)}
+                          className={cn(
+                            "cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                            womenDriverPreferred
+                              ? "border-pink-400/50 bg-pink-500/20 text-pink-200"
+                              : "border-white/10 bg-white/[0.04] text-zinc-400"
+                          )}
+                        >
+                          Women Driver Pref
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSeniorAssistanceNeeded((v) => !v)}
+                          className={cn(
+                            "cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                            seniorAssistanceNeeded
+                              ? "border-amber-400/50 bg-amber-500/20 text-amber-200"
+                              : "border-white/10 bg-white/[0.04] text-zinc-400"
+                          )}
+                        >
+                          Senior Assistance
+                        </button>
+                      </div>
+                    </div>
 
                     {/* Shared Ride / Fare Splitting */}
                     <div className="space-y-2.5 rounded-xl border border-white/10 bg-white/[0.03] p-3">
