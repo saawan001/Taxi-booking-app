@@ -3,6 +3,7 @@ from app.models.booking_rejection import BookingRejection
 from app.models.commission_settlement import CommissionSettlement
 from app.models.coupon import Coupon
 from app.models.driver_document import DocumentType, DriverDocument, VerificationStatus
+from app.models.driver_expense import DriverExpense
 from app.models.driver_location import DriverLocationLog
 from app.models.emergency_contact import EmergencyContact
 from app.models.family_member import FamilyMember
@@ -42,6 +43,7 @@ __all__ = [
     "VehicleType",
     "VehicleCategory",
     "DriverDocument",
+    "DriverExpense",
     "DocumentType",
     "VerificationStatus",
     "PaymentTransaction",

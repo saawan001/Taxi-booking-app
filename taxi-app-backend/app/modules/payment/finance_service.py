@@ -1,5 +1,5 @@
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.websocket import ws_manager
 from app.models.booking import Booking
 from app.models.commission_settlement import CommissionSettlement
+from app.models.driver_expense import DriverExpense
 from app.models.financial_audit_log import FinancialAuditLog
 from app.models.payment import PaymentTransaction
 from app.models.platform_setting import PlatformSetting
@@ -385,8 +386,30 @@ def get_driver_financial_summary(db: Session, driver: User) -> Dict[str, Any]:
 
     total_cash_collected = 0.0
     total_online_earnings = 0.0
+    total_online_gross = 0.0
     total_commission_payable = 0.0
     pending_cash_rides: List[Dict[str, Any]] = []
+
+    now = datetime.now(timezone.utc)
+    start_of_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    start_of_week = start_of_day - timedelta(days=start_of_day.weekday())
+    start_of_month = start_of_day.replace(day=1)
+    daily_earnings = 0.0
+    weekly_earnings = 0.0
+    monthly_earnings = 0.0
+
+    for b in completed:
+        fare = float(b.final_fare or 0.0)
+        ts = b.completed_at or b.updated_at or b.created_at
+        if ts:
+            if ts.tzinfo is None:
+                ts = ts.replace(tzinfo=timezone.utc)
+            if ts >= start_of_day:
+                daily_earnings += fare
+            if ts >= start_of_week:
+                weekly_earnings += fare
+            if ts >= start_of_month:
+                monthly_earnings += fare
 
     for b in bookings:
         if b.status in ("in_progress", "completed") and (b.preferred_payment_method or "cash") == "cash" and b.payment_status != "paid":
@@ -407,8 +430,25 @@ def get_driver_financial_summary(db: Session, driver: User) -> Dict[str, Any]:
         if tx.gateway == "cash":
             total_cash_collected += float(tx.amount or 0.0)
         else:
+            total_online_gross += float(tx.amount or 0.0)
             total_online_earnings += float(tx.driver_earning or tx.amount or 0.0)
         total_commission_payable += float(tx.platform_commission or 0.0)
+
+    expenses = list(
+        db.scalars(
+            select(DriverExpense)
+            .where(DriverExpense.driver_id == driver.id)
+            .order_by(DriverExpense.expense_date.desc(), DriverExpense.id.desc())
+            .limit(50)
+        ).all()
+    )
+    fuel_expenses = sum(float(e.amount) for e in expenses if e.category == "fuel")
+    maintenance_expenses = sum(float(e.amount) for e in expenses if e.category == "maintenance")
+    other_expenses = sum(float(e.amount) for e in expenses if e.category not in ("fuel", "maintenance"))
+    total_expenses = fuel_expenses + maintenance_expenses + other_expenses
+
+    gross_revenue = total_cash_collected + total_online_gross
+    net_profit = round(gross_revenue - total_commission_payable - total_expenses, 2)
 
     settlements = list(
         db.scalars(
@@ -421,13 +461,32 @@ def get_driver_financial_summary(db: Session, driver: User) -> Dict[str, Any]:
 
     return {
         "completed_rides": len(completed),
+        "daily_earnings": round(daily_earnings, 2),
+        "weekly_earnings": round(weekly_earnings, 2),
+        "monthly_earnings": round(monthly_earnings, 2),
         "total_cash_collected": round(total_cash_collected, 2),
         "total_online_earnings": round(total_online_earnings, 2),
         "total_commission_payable": round(total_commission_payable, 2),
         "outstanding_commission": round(float(driver.commission_due or 0.0), 2),
         "wallet_balance": round(float(driver.wallet_balance or 0.0), 2),
         "commission_rate": rate,
+        "fuel_expenses": round(fuel_expenses, 2),
+        "maintenance_expenses": round(maintenance_expenses, 2),
+        "other_expenses": round(other_expenses, 2),
+        "total_expenses": round(total_expenses, 2),
+        "net_profit": net_profit,
         "pending_cash_rides": pending_cash_rides,
+        "expenses": [
+            {
+                "id": e.id,
+                "category": e.category,
+                "amount": round(float(e.amount), 2),
+                "notes": e.notes,
+                "expense_date": e.expense_date,
+                "created_at": e.created_at,
+            }
+            for e in expenses
+        ],
         "settlements": [
             {
                 "id": s.id,
@@ -604,3 +663,44 @@ def get_admin_financial_overview(db: Session) -> Dict[str, Any]:
             for a in audit_logs
         ],
     }
+
+
+def create_driver_expense(
+    db: Session,
+    *,
+    driver: User,
+    category: str,
+    amount: float,
+    notes: Optional[str] = None,
+) -> DriverExpense:
+    norm_cat = category.strip().lower()
+    if norm_cat not in {"fuel", "maintenance", "other"}:
+        raise HTTPException(status_code=400, detail="Category must be fuel, maintenance, or other")
+    expense = DriverExpense(
+        driver_id=driver.id,
+        category=norm_cat,
+        amount=round(float(amount), 2),
+        notes=notes.strip() if notes else None,
+        expense_date=datetime.now(timezone.utc),
+    )
+    db.add(expense)
+    db.flush()
+    record_audit_log(
+        db,
+        action="driver_expense_logged",
+        amount=expense.amount,
+        actor_id=driver.id,
+        driver_id=driver.id,
+        details=f"Category={norm_cat}; Notes={expense.notes or '-'}",
+    )
+    db.commit()
+    db.refresh(expense)
+    return expense
+
+
+def delete_driver_expense(db: Session, *, driver: User, expense_id: int) -> None:
+    expense = db.get(DriverExpense, expense_id)
+    if not expense or expense.driver_id != driver.id:
+        raise HTTPException(status_code=404, detail="Expense not found")
+    db.delete(expense)
+    db.commit()

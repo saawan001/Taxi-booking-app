@@ -13,6 +13,7 @@ from app.modules.payment.schema import (
     ConfirmCashPaymentRequest,
     CreatePaymentOrderRequest,
     CreatePaymentOrderResponse,
+    DriverExpenseCreateRequest,
     DriverSettlementRequest,
     PaginatedPaymentHistoryResponse,
     PaymentReceiptResponse,
@@ -179,6 +180,57 @@ def driver_financial_summary(
     current_driver: User = Depends(require_driver),
 ):
     return finance_service.get_driver_financial_summary(db, current_driver)
+
+
+@router.post(
+    "/driver/expenses/",
+    status_code=status.HTTP_201_CREATED,
+    summary="Driver logs a fuel, maintenance, or operating expense",
+)
+@router.post(
+    "/driver/expenses",
+    status_code=status.HTTP_201_CREATED,
+    include_in_schema=False,
+)
+def add_driver_expense(
+    payload: DriverExpenseCreateRequest,
+    db: Session = Depends(get_db),
+    current_driver: User = Depends(require_driver),
+):
+    exp = finance_service.create_driver_expense(
+        db,
+        driver=current_driver,
+        category=payload.category,
+        amount=payload.amount,
+        notes=payload.notes,
+    )
+    return {
+        "id": exp.id,
+        "category": exp.category,
+        "amount": exp.amount,
+        "notes": exp.notes,
+        "expense_date": exp.expense_date,
+        "created_at": exp.created_at,
+    }
+
+
+@router.delete(
+    "/driver/expenses/{expense_id}/",
+    status_code=status.HTTP_200_OK,
+    summary="Delete a driver expense entry",
+)
+@router.delete(
+    "/driver/expenses/{expense_id}",
+    status_code=status.HTTP_200_OK,
+    include_in_schema=False,
+)
+def remove_driver_expense(
+    expense_id: int,
+    db: Session = Depends(get_db),
+    current_driver: User = Depends(require_driver),
+):
+    finance_service.delete_driver_expense(db, driver=current_driver, expense_id=expense_id)
+    return {"message": "Expense deleted"}
 
 
 @router.post(

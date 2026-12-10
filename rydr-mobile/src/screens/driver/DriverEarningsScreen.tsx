@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
+  Modal,
   RefreshControl,
   SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { StatusBadge } from "../../components/StatusBadge";
 import { COLORS, RADIUS, SPACING } from "../../constants/theme";
 import { getApiErrorMessage } from "../../services/api";
@@ -25,6 +28,12 @@ export function DriverEarningsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
   const [settling, setSettling] = useState(false);
+
+  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+  const [expCategory, setExpCategory] = useState<"fuel" | "maintenance" | "other">("fuel");
+  const [expAmount, setExpAmount] = useState("");
+  const [expNotes, setExpNotes] = useState("");
+  const [savingExp, setSavingExp] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -64,6 +73,30 @@ export function DriverEarningsScreen() {
       Alert.alert("Confirmation failed", getApiErrorMessage(err));
     } finally {
       setConfirmingId(null);
+    }
+  };
+
+  const handleAddExpense = async () => {
+    const amt = Number(expAmount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      Alert.alert("Invalid amount", "Enter a positive expense amount.");
+      return;
+    }
+    setSavingExp(true);
+    try {
+      await paymentApi.addExpense({
+        category: expCategory,
+        amount: amt,
+        notes: expNotes.trim() || undefined,
+      });
+      setExpenseModalOpen(false);
+      setExpAmount("");
+      setExpNotes("");
+      void load();
+    } catch (err) {
+      Alert.alert("Could not add expense", getApiErrorMessage(err));
+    } finally {
+      setSavingExp(false);
     }
   };
 
@@ -114,22 +147,48 @@ export function DriverEarningsScreen() {
           />
         }
       >
-        <Text style={styles.header}>Earnings &amp; Commission</Text>
+        <View style={styles.rowBetween}>
+          <Text style={styles.header}>Earnings &amp; Profit</Text>
+          <TouchableOpacity style={styles.addExpBtn} onPress={() => setExpenseModalOpen(true)}>
+            <Ionicons name="add" size={16} color={COLORS.primaryText} />
+            <Text style={styles.addExpText}>Log Expense</Text>
+          </TouchableOpacity>
+        </View>
 
         <View style={styles.totalCard}>
-          <Text style={styles.label}>Total Earnings ({summary?.completed_rides ?? earnings?.completed_rides ?? 0} rides)</Text>
-          <Text style={styles.total}>₹{(earnings?.total ?? 0).toFixed(2)}</Text>
+          <Text style={styles.label}>
+            Net Profit ({summary?.completed_rides ?? earnings?.completed_rides ?? 0} rides)
+          </Text>
+          <Text style={styles.total}>₹{(summary?.net_profit ?? 0).toFixed(2)}</Text>
+          <Text style={styles.subProfit}>
+            Today ₹{(summary?.daily_earnings ?? earnings?.today ?? 0).toFixed(0)} · Week ₹
+            {(summary?.weekly_earnings ?? earnings?.weekly ?? 0).toFixed(0)} · Month ₹
+            {(summary?.monthly_earnings ?? earnings?.monthly ?? 0).toFixed(0)}
+          </Text>
+
           <View style={styles.splitGrid}>
             <View style={styles.splitBox}>
-              <Text style={styles.splitLabel}>Cash Collected</Text>
+              <Text style={styles.splitLabel}>Cash Received</Text>
               <Text style={[styles.splitValue, { color: COLORS.success }]}>
                 ₹{(summary?.total_cash_collected ?? 0).toFixed(0)}
               </Text>
             </View>
             <View style={styles.splitBox}>
-              <Text style={styles.splitLabel}>Online Earnings</Text>
+              <Text style={styles.splitLabel}>Online Payments</Text>
               <Text style={[styles.splitValue, { color: COLORS.primary }]}>
                 ₹{(summary?.total_online_earnings ?? 0).toFixed(0)}
+              </Text>
+            </View>
+            <View style={styles.splitBox}>
+              <Text style={styles.splitLabel}>Fuel Expenses</Text>
+              <Text style={[styles.splitValue, { color: "#fb923c" }]}>
+                ₹{(summary?.fuel_expenses ?? 0).toFixed(0)}
+              </Text>
+            </View>
+            <View style={styles.splitBox}>
+              <Text style={styles.splitLabel}>Maintenance</Text>
+              <Text style={[styles.splitValue, { color: "#38bdf8" }]}>
+                ₹{(summary?.maintenance_expenses ?? 0).toFixed(0)}
               </Text>
             </View>
             <View style={styles.splitBox}>
@@ -148,7 +207,7 @@ export function DriverEarningsScreen() {
         <View style={styles.dueCard}>
           <View style={styles.rowBetween}>
             <View>
-              <Text style={styles.dueLabel}>Outstanding Commission Due</Text>
+              <Text style={styles.dueLabel}>Pending Settlements (Commission Due)</Text>
               <Text style={styles.dueValue}>
                 ₹{(summary?.outstanding_commission ?? 0).toFixed(2)}
               </Text>
@@ -204,6 +263,29 @@ export function DriverEarningsScreen() {
           </View>
         )}
 
+        {summary && summary.expenses.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Fuel &amp; Maintenance Expenses</Text>
+            {summary.expenses.slice(0, 8).map((exp) => (
+              <View key={exp.id} style={styles.card}>
+                <View style={styles.rowBetween}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rideId}>
+                      {exp.category.toUpperCase()} · ₹{exp.amount.toFixed(0)}
+                    </Text>
+                    {exp.notes ? <Text style={styles.addr}>{exp.notes}</Text> : null}
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => void paymentApi.deleteExpense(exp.id).then(() => load())}
+                  >
+                    <Ionicons name="trash-outline" size={18} color={COLORS.danger} />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+
         {summary && summary.settlements.length > 0 && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Settlement History</Text>
@@ -240,6 +322,59 @@ export function DriverEarningsScreen() {
           )}
         </View>
       </ScrollView>
+
+      <Modal
+        visible={expenseModalOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setExpenseModalOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Log Driver Expense</Text>
+            <View style={styles.pillGroup}>
+              {(["fuel", "maintenance", "other"] as const).map((cat) => (
+                <TouchableOpacity
+                  key={cat}
+                  style={[styles.pill, expCategory === cat && styles.pillActive]}
+                  onPress={() => setExpCategory(cat)}
+                >
+                  <Text style={[styles.pillText, expCategory === cat && styles.pillTextActive]}>
+                    {cat}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TextInput
+              style={styles.input}
+              placeholder="Amount (₹)"
+              placeholderTextColor={COLORS.textDim}
+              keyboardType="numeric"
+              value={expAmount}
+              onChangeText={setExpAmount}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Notes (e.g. Petrol / Oil change)"
+              placeholderTextColor={COLORS.textDim}
+              value={expNotes}
+              onChangeText={setExpNotes}
+            />
+            <View style={styles.modalActions}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => setExpenseModalOpen(false)}>
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.saveBtn}
+                disabled={savingExp}
+                onPress={() => void handleAddExpense()}
+              >
+                <Text style={styles.saveText}>{savingExp ? "Saving..." : "Save Expense"}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -247,7 +382,17 @@ export function DriverEarningsScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.bg },
   container: { padding: SPACING.lg, gap: 14, paddingBottom: 32 },
-  header: { color: COLORS.text, fontSize: 24, fontWeight: "800", paddingTop: 4 },
+  header: { color: COLORS.text, fontSize: 22, fontWeight: "800" },
+  addExpBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: RADIUS.full,
+  },
+  addExpText: { color: COLORS.primaryText, fontSize: 12, fontWeight: "800" },
   totalCard: {
     padding: SPACING.lg,
     borderRadius: RADIUS.xl,
@@ -256,7 +401,8 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   label: { color: COLORS.textMuted, fontSize: 13 },
-  total: { color: COLORS.primary, fontSize: 30, fontWeight: "900", marginTop: 4 },
+  total: { color: COLORS.success, fontSize: 30, fontWeight: "900", marginTop: 4 },
+  subProfit: { color: COLORS.textMuted, fontSize: 11, marginTop: 4 },
   splitGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
   splitBox: {
     width: "48%",
@@ -322,4 +468,26 @@ const styles = StyleSheet.create({
   addr: { color: COLORS.textMuted, fontSize: 12 },
   fare: { color: COLORS.success, fontSize: 15, fontWeight: "800", marginTop: 2 },
   empty: { color: COLORS.textDim, fontSize: 13, textAlign: "center", marginTop: 12 },
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "center", padding: 20 },
+  modalCard: { backgroundColor: COLORS.surface, borderRadius: RADIUS.lg, padding: 18, gap: 12, borderWidth: 1, borderColor: COLORS.border },
+  modalTitle: { color: COLORS.text, fontSize: 17, fontWeight: "800" },
+  pillGroup: { flexDirection: "row", gap: 8 },
+  pill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: RADIUS.full, backgroundColor: COLORS.surfaceElevated, borderWidth: 1, borderColor: COLORS.border },
+  pillActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  pillText: { color: COLORS.textMuted, fontSize: 12, fontWeight: "700", textTransform: "capitalize" },
+  pillTextActive: { color: COLORS.primaryText },
+  input: {
+    height: 44,
+    backgroundColor: COLORS.surfaceElevated,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 12,
+    color: COLORS.text,
+  },
+  modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 4 },
+  cancelBtn: { paddingHorizontal: 14, paddingVertical: 10 },
+  cancelText: { color: COLORS.textMuted, fontWeight: "700" },
+  saveBtn: { backgroundColor: COLORS.primary, paddingHorizontal: 16, paddingVertical: 10, borderRadius: RADIUS.md },
+  saveText: { color: COLORS.primaryText, fontWeight: "800" },
 });

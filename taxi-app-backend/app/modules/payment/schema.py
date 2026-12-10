@@ -82,6 +82,12 @@ class AdminSettleDriverRequest(BaseModel):
     notes: Optional[str] = Field(default=None, max_length=300)
 
 
+class DriverExpenseCreateRequest(BaseModel):
+    category: str = Field(default="fuel", pattern="^(fuel|maintenance|other)$")
+    amount: float = Field(..., gt=0)
+    notes: Optional[str] = Field(default=None, max_length=300)
+
+
 class PaginatedPaymentHistoryResponse(BaseModel):
     results: List[PaymentTransactionResponse]
     count: int

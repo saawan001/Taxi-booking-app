@@ -290,12 +290,20 @@ export const paymentApi = {
   getDriverSummary: () =>
     api.get<{
       completed_rides: number;
+      daily_earnings: number;
+      weekly_earnings: number;
+      monthly_earnings: number;
       total_cash_collected: number;
       total_online_earnings: number;
       total_commission_payable: number;
       outstanding_commission: number;
       wallet_balance: number;
       commission_rate: number;
+      fuel_expenses: number;
+      maintenance_expenses: number;
+      other_expenses: number;
+      total_expenses: number;
+      net_profit: number;
       pending_cash_rides: Array<{
         booking_id: number;
         pickup_address: string;
@@ -303,6 +311,13 @@ export const paymentApi = {
         final_fare: number;
         status: string;
         payment_status: string;
+      }>;
+      expenses: Array<{
+        id: number;
+        category: "fuel" | "maintenance" | "other";
+        amount: number;
+        notes?: string;
+        expense_date: string;
       }>;
       settlements: Array<{
         id: number;
@@ -314,6 +329,9 @@ export const paymentApi = {
         created_at: string;
       }>;
     }>("/api/payments/driver/summary/"),
+  addExpense: (payload: { category: "fuel" | "maintenance" | "other"; amount: number; notes?: string }) =>
+    api.post("/api/payments/driver/expenses/", payload),
+  deleteExpense: (id: number) => api.delete(`/api/payments/driver/expenses/${id}/`),
   settleCommission: (payload: { amount: number; method: string; notes?: string }) =>
     api.post("/api/payments/driver/settle/", payload),
 };
