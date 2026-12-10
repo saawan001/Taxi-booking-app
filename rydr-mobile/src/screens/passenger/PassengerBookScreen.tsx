@@ -18,12 +18,12 @@ import { NativeRideMap } from "../../components/NativeRideMap";
 import { COLORS, RADIUS, SPACING } from "../../constants/theme";
 import { useKeyboardInset } from "../../hooks/useKeyboardInset";
 import { getApiErrorMessage } from "../../services/api";
-import { bookingApi, locationApi } from "../../services/endpoints";
+import { bookingApi, familyApi, locationApi, userApi } from "../../services/endpoints";
 import { playNotificationTone } from "../../services/notificationSound";
 import { useAuthStore } from "../../store/authStore";
 import { useBookingStore } from "../../store/bookingStore";
 import { useT } from "../../store/languageStore";
-import type { PlaceSuggestion, SharedFarePreviewResponse } from "../../types";
+import type { FamilyMember, PlaceSuggestion, SavedAddress, SharedFarePreviewResponse } from "../../types";
 import { AuthScreen } from "../auth/AuthScreen";
 
 interface PassengerBookScreenProps {
@@ -43,6 +43,7 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
     selectedCategoryId,
     couponCode,
     paymentMethod,
+    selectedFamilyMember,
     setPickup,
     setDropoff,
     setRoute,
@@ -50,6 +51,7 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
     setSelectedCategoryId,
     setCouponCode,
     setPaymentMethod,
+    setSelectedFamilyMember,
     resetDraft,
   } = useBookingStore();
 
@@ -69,6 +71,27 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
   const [splitMode, setSplitMode] = useState<"equal" | "distance_proportional">("equal");
   const [seatsBooked, setSeatsBooked] = useState<number>(1);
   const [sharedPreview, setSharedPreview] = useState<SharedFarePreviewResponse | null>(null);
+  const [familyMembers, setFamilyMembers] = useState<FamilyMember[]>([]);
+  const [savedPlaces, setSavedPlaces] = useState<SavedAddress[]>([]);
+  const [womenDriverPref, setWomenDriverPref] = useState(false);
+  const [seniorAssist, setSeniorAssist] = useState(false);
+
+  useEffect(() => {
+    if (isGuest) return;
+    void Promise.all([familyApi.getMembers(), userApi.getAddresses()])
+      .then(([mRes, aRes]) => {
+        setFamilyMembers(Array.isArray(mRes.data) ? mRes.data : []);
+        setSavedPlaces(Array.isArray(aRes.data) ? aRes.data : []);
+      })
+      .catch(() => {});
+  }, [isGuest]);
+
+  useEffect(() => {
+    if (selectedFamilyMember) {
+      setWomenDriverPref(selectedFamilyMember.women_driver_preferred);
+      setSeniorAssist(selectedFamilyMember.assistance_needed);
+    }
+  }, [selectedFamilyMember]);
 
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -305,6 +328,11 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
         is_shared: isShared,
         fare_split_mode: splitMode,
         seats_booked: isShared ? seatsBooked : 1,
+        family_member_id: selectedFamilyMember?.id ?? null,
+        passenger_name: selectedFamilyMember?.full_name ?? null,
+        passenger_phone: selectedFamilyMember?.phone ?? null,
+        women_driver_preferred: womenDriverPref,
+        senior_assistance_needed: seniorAssist,
       });
       resetDraft();
       void playNotificationTone("booking_confirmed");
@@ -374,6 +402,66 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
             </TouchableOpacity>
           </View>
           {aiSummary && <Text style={styles.aiSummary}>{aiSummary}</Text>}
+
+          {!isGuest && (familyMembers.length > 0 || savedPlaces.length > 0) && (
+            <View style={{ gap: 6, marginBottom: 8 }}>
+              {familyMembers.length > 0 && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  <TouchableOpacity
+                    style={[styles.chipPill, !selectedFamilyMember && styles.chipPillActive]}
+                    onPress={() => {
+                      setSelectedFamilyMember(null);
+                      setWomenDriverPref(false);
+                      setSeniorAssist(false);
+                    }}
+                  >
+                    <Text style={[styles.chipText, !selectedFamilyMember && styles.chipTextActive]}>
+                      For Myself
+                    </Text>
+                  </TouchableOpacity>
+                  {familyMembers.map((m) => {
+                    const active = selectedFamilyMember?.id === m.id;
+                    return (
+                      <TouchableOpacity
+                        key={m.id}
+                        style={[styles.chipPill, active && styles.chipPillActive]}
+                        onPress={() => setSelectedFamilyMember(m)}
+                      >
+                        <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                          {m.full_name} ({m.relationship_type})
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              )}
+
+              {savedPlaces.length > 0 && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  {savedPlaces.map((sp) => (
+                    <TouchableOpacity
+                      key={sp.id}
+                      style={styles.placeChip}
+                      onPress={() => {
+                        const place: PlaceSuggestion = {
+                          label: sp.label,
+                          address: sp.address,
+                          latitude: sp.latitude,
+                          longitude: sp.longitude,
+                        };
+                        setDropoff(place);
+                        setDropoffQuery(sp.address);
+                        if (pickup) void computeRouteAndFares(pickup, place);
+                      }}
+                    >
+                      <Ionicons name="bookmark" size={11} color={COLORS.primary} />
+                      <Text style={styles.placeChipText}>{sp.label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              )}
+            </View>
+          )}
 
           <View
             style={styles.inputsWrap}
@@ -587,6 +675,35 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
                     )}
                   </View>
                 )}
+              </View>
+
+              <View style={styles.safetyRow}>
+                <TouchableOpacity
+                  style={[styles.safetyChip, womenDriverPref && styles.safetyChipActive]}
+                  onPress={() => setWomenDriverPref((v) => !v)}
+                >
+                  <Ionicons
+                    name="shield-checkmark"
+                    size={13}
+                    color={womenDriverPref ? COLORS.primaryText : COLORS.primary}
+                  />
+                  <Text style={[styles.safetyChipText, womenDriverPref && { color: COLORS.primaryText }]}>
+                    Women Driver Pref
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.safetyChip, seniorAssist && styles.safetyChipActive]}
+                  onPress={() => setSeniorAssist((v) => !v)}
+                >
+                  <Ionicons
+                    name="heart"
+                    size={13}
+                    color={seniorAssist ? COLORS.primaryText : COLORS.success}
+                  />
+                  <Text style={[styles.safetyChipText, seniorAssist && { color: COLORS.primaryText }]}>
+                    Senior Assistance
+                  </Text>
+                </TouchableOpacity>
               </View>
 
               <View
@@ -821,4 +938,44 @@ const styles = StyleSheet.create({
   },
   sharePreviewFare: { color: COLORS.success, fontSize: 11, fontWeight: "700" },
   shareMatchText: { color: COLORS.text, fontSize: 11, fontWeight: "600" },
+  chipPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginRight: 6,
+  },
+  chipPillActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  chipText: { color: COLORS.textMuted, fontSize: 11, fontWeight: "700" },
+  chipTextActive: { color: COLORS.primaryText },
+  placeChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    marginRight: 6,
+  },
+  placeChipText: { color: COLORS.text, fontSize: 11, fontWeight: "600" },
+  safetyRow: { flexDirection: "row", gap: 8, marginTop: 10 },
+  safetyChip: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    paddingVertical: 7,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  safetyChipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  safetyChipText: { color: COLORS.text, fontSize: 11, fontWeight: "700" },
 });

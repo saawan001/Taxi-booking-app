@@ -5,6 +5,7 @@ import {
   Linking,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -17,10 +18,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeRideMap } from "../../components/NativeRideMap";
 import { SharedPoolCard } from "../../components/SharedPoolCard";
 import { StatusBadge } from "../../components/StatusBadge";
+import { API_BASE_URL } from "../../constants/config";
 import { COLORS, RADIUS, SPACING } from "../../constants/theme";
 import { useKeyboardInset } from "../../hooks/useKeyboardInset";
 import { getApiErrorMessage } from "../../services/api";
-import { bookingApi, paymentApi, userApi } from "../../services/endpoints";
+import { bookingApi, familyApi, paymentApi, userApi } from "../../services/endpoints";
 import { playNotificationTone, playToneForBookingStatus } from "../../services/notificationSound";
 import { subscribeBookingTracking } from "../../services/websocket";
 import { useAuthStore } from "../../store/authStore";
@@ -196,6 +198,47 @@ export function RideTrackingScreen({ bookingId, onBack }: RideTrackingScreenProp
         >
           <Ionicons name="arrow-back" size={20} color={COLORS.text} />
         </TouchableOpacity>
+
+        <View style={[styles.topRightBar, { top: Math.max(insets.top + 8, 42) }]}>
+          {booking.share_token && (
+            <TouchableOpacity
+              style={styles.shareTripBtn}
+              onPress={() =>
+                void Share.share({
+                  message: `Track ${booking.passenger_name || "my"} Rydr ride live: ${API_BASE_URL}/api/family/track-shared/${booking.share_token}`,
+                })
+              }
+            >
+              <Ionicons name="share-social" size={16} color={COLORS.text} />
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={styles.sosBtn}
+            onPress={async () => {
+              try {
+                const res = await familyApi.triggerSos({
+                  booking_id: booking.id,
+                  latitude: driverLoc?.latitude ?? booking.pickup_latitude,
+                  longitude: driverLoc?.longitude ?? booking.pickup_longitude,
+                  message: `SOS triggered during Ride #${booking.id}`,
+                });
+                const phone = res.data.emergency_contacts[0]?.phone || "112";
+                Alert.alert(
+                  "SOS Alert Sent",
+                  `Admin & ${res.data.contacts_notified} contact(s) alerted.`,
+                  [
+                    { text: "OK", style: "cancel" },
+                    { text: `Call ${phone}`, onPress: () => void Linking.openURL(`tel:${phone}`) },
+                  ]
+                );
+              } catch (err) {
+                Alert.alert("SOS failed", getApiErrorMessage(err));
+              }
+            }}
+          >
+            <Text style={styles.sosBtnText}>SOS</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <View style={[styles.sheet, { maxHeight: sheetMaxHeight, paddingBottom: Math.max(insets.bottom, SPACING.md) }]}>
@@ -225,6 +268,16 @@ export function RideTrackingScreen({ bookingId, onBack }: RideTrackingScreenProp
             </View>
             <StatusBadge status={booking.status} />
           </View>
+
+          {(booking.passenger_name || booking.women_driver_preferred || booking.senior_assistance_needed) && (
+            <View style={styles.familyBanner}>
+              <Text style={styles.familyBannerText}>
+                {booking.passenger_name ? `Booked for: ${booking.passenger_name}` : "Safety Preferences"}
+                {booking.women_driver_preferred ? " · Women Driver Pref" : ""}
+                {booking.senior_assistance_needed ? " · Senior Assistance" : ""}
+              </Text>
+            </View>
+          )}
 
           {booking.otp && ["accepted", "driver_assigned", "arrived"].includes(booking.status) && (
             <View style={styles.otpBanner}>
@@ -407,4 +460,39 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     color: COLORS.text,
   },
+  topRightBar: {
+    position: "absolute",
+    right: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  shareTripBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.full,
+    backgroundColor: "rgba(17,21,32,0.92)",
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sosBtn: {
+    paddingHorizontal: 14,
+    height: 40,
+    borderRadius: RADIUS.full,
+    backgroundColor: "#dc2626",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sosBtnText: { color: "#fff", fontWeight: "900", fontSize: 13 },
+  familyBanner: {
+    marginTop: 10,
+    padding: 8,
+    borderRadius: RADIUS.sm,
+    backgroundColor: "rgba(250, 204, 21, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(250, 204, 21, 0.35)",
+  },
+  familyBannerText: { color: COLORS.primary, fontSize: 12, fontWeight: "700" },
 });

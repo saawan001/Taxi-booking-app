@@ -25,6 +25,7 @@ from app.modules.booking.router import router as booking_router
 from app.modules.coupon.router import router as coupon_router
 from app.modules.customer.router.customer_router import router as customer_router
 from app.modules.driver.router import router as driver_router
+from app.modules.family.router import router as family_router
 from app.modules.location.router import router as location_router
 from app.modules.notification.router import router as notification_router
 from app.modules.payment.router import router as payment_router
@@ -97,6 +98,7 @@ app.include_router(route_router, prefix="/api")
 app.include_router(address_router, prefix="/api")
 app.include_router(booking_router, prefix="/api")
 app.include_router(driver_router, prefix="/api")
+app.include_router(family_router, prefix="/api")
 
 for legacy_router in (location_router, route_router, address_router, booking_router, driver_router):
     app.include_router(legacy_router, prefix="/api/v1", include_in_schema=False)

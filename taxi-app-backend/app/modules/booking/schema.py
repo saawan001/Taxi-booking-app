@@ -62,6 +62,12 @@ class BookingCreateRequest(BaseModel):
     is_shared: bool = False
     fare_split_mode: str = Field(default="equal", pattern="^(equal|distance_proportional)$")
     seats_booked: int = Field(default=1, ge=1, le=4)
+    family_member_id: Optional[int] = Field(default=None, ge=1)
+    passenger_name: Optional[str] = Field(default=None, max_length=120)
+    passenger_phone: Optional[str] = Field(default=None, max_length=30)
+    women_driver_preferred: bool = False
+    senior_assistance_needed: bool = False
+    guardian_notes: Optional[str] = Field(default=None, max_length=300)
 
 
 class SharedPassengerManifestItem(BaseModel):
@@ -152,6 +158,12 @@ class BookingResponse(BaseModel):
     is_shared: bool = False
     fare_split_mode: str = Field(default="equal", pattern="^(equal|distance_proportional)$")
     seats_booked: int = Field(default=1, ge=1, le=4)
+    family_member_id: Optional[int] = Field(default=None, ge=1)
+    passenger_name: Optional[str] = Field(default=None, max_length=120)
+    passenger_phone: Optional[str] = Field(default=None, max_length=30)
+    women_driver_preferred: bool = False
+    senior_assistance_needed: bool = False
+    guardian_notes: Optional[str] = Field(default=None, max_length=300)
 
 
 class SharedPassengerManifestItem(BaseModel):
@@ -218,6 +230,13 @@ class SharedFarePreviewResponse(BaseModel):
     seats_booked: int = 1
     original_solo_fare: float = 0.0
     shared_group: Optional[SharedRideGroupSummary] = None
+    family_member_id: Optional[int] = None
+    passenger_name: Optional[str] = None
+    passenger_phone: Optional[str] = None
+    women_driver_preferred: bool = False
+    senior_assistance_needed: bool = False
+    guardian_notes: Optional[str] = None
+    share_token: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 

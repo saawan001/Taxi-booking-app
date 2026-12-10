@@ -8,6 +8,7 @@ import { COLORS } from "../constants/theme";
 import { playNotificationTone, playToneForBookingStatus } from "../services/notificationSound";
 import { mobileSocket } from "../services/websocket";
 import { useAuthStore } from "../store/authStore";
+import { useBookingStore } from "../store/bookingStore";
 import { useLanguageStore, useT } from "../store/languageStore";
 import { AuthScreen } from "../screens/auth/AuthScreen";
 import { RoleSelectScreen } from "../screens/auth/RoleSelectScreen";
@@ -15,6 +16,7 @@ import { DriverActiveRideScreen } from "../screens/driver/DriverActiveRideScreen
 import { DriverCockpitScreen } from "../screens/driver/DriverCockpitScreen";
 import { DriverEarningsScreen } from "../screens/driver/DriverEarningsScreen";
 import { DriverRequestsScreen } from "../screens/driver/DriverRequestsScreen";
+import { FamilySafetyScreen } from "../screens/passenger/FamilySafetyScreen";
 import { PassengerBookScreen } from "../screens/passenger/PassengerBookScreen";
 import { PassengerProfileScreen } from "../screens/passenger/PassengerProfileScreen";
 import { PassengerRidesScreen } from "../screens/passenger/PassengerRidesScreen";
@@ -84,6 +86,24 @@ function PassengerTabs({
           tabBarIcon: ({ color, size }) => <Ionicons name="wallet" size={size} color={color} />,
         }}
       />
+      <Tab.Screen
+        name="Safety"
+        options={{
+          tabBarLabel: "Family",
+          tabBarIcon: ({ color, size }) => <Ionicons name="shield-checkmark" size={size} color={color} />,
+        }}
+      >
+        {({ navigation }) => (
+          <FamilySafetyScreen
+            onBookForMember={(member) => {
+              useBookingStore.getState().setSelectedFamilyMember(member);
+              navigation.navigate("Book");
+            }}
+            onTrackRide={onOpenTracking}
+            onSignInPress={onOpenAuth}
+          />
+        )}
+      </Tab.Screen>
       <Tab.Screen
         name="Account"
         options={{

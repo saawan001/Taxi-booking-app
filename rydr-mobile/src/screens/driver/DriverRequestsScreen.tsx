@@ -126,6 +126,13 @@ export function DriverRequestsScreen({ onAccepted }: { onAccepted: () => void })
               <Text style={styles.meta}>
                 {item.distance_km} km · ~{item.duration_minutes} min
               </Text>
+              {(item.passenger_name || item.women_driver_preferred || item.senior_assistance_needed) && (
+                <Text style={[styles.meta, { color: COLORS.primary, fontWeight: "700" }]}>
+                  {item.passenger_name ? `Rider: ${item.passenger_name}` : ""}
+                  {item.women_driver_preferred ? " · Women Safety Pref" : ""}
+                  {item.senior_assistance_needed ? " · Senior Assistance" : ""}
+                </Text>
+              )}
               {item.shared_group && <SharedPoolCard group={item.shared_group} compact />}
               <View style={styles.actions}>
                 <TouchableOpacity

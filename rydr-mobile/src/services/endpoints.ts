@@ -5,6 +5,8 @@ import type {
   AppNotification,
   Booking,
   DriverEarnings,
+  EmergencyContact,
+  FamilyMember,
   FareEstimate,
   PaymentTransaction,
   PlaceSuggestion,
@@ -217,6 +219,12 @@ export const bookingApi = {
     is_shared?: boolean;
     fare_split_mode?: "equal" | "distance_proportional";
     seats_booked?: number;
+    family_member_id?: number | null;
+    passenger_name?: string | null;
+    passenger_phone?: string | null;
+    women_driver_preferred?: boolean;
+    senior_assistance_needed?: boolean;
+    guardian_notes?: string | null;
   }) => api.post<Booking>(ENDPOINTS.BOOKINGS.LIST, payload),
 
   list: (params?: { status?: string; page?: number; limit?: number }) =>
@@ -312,10 +320,52 @@ export const paymentApi = {
 
 export const userApi = {
   getAddresses: () => api.get<SavedAddress[]>(ENDPOINTS.USERS.ADDRESSES),
+  addAddress: (payload: { label: string; address: string; latitude: number; longitude: number }) =>
+    api.post<SavedAddress>(ENDPOINTS.USERS.ADDRESSES, payload),
+  deleteAddress: (id: number) => api.delete(`${ENDPOINTS.USERS.ADDRESSES}${id}/`),
   getNotifications: () =>
     api.get<{ results: AppNotification[]; count: number }>(ENDPOINTS.NOTIFICATIONS.LIST),
   markNotificationRead: (id: string) => api.patch(ENDPOINTS.NOTIFICATIONS.READ(id)),
   markAllNotificationsRead: () => api.patch(ENDPOINTS.NOTIFICATIONS.READ_ALL),
   submitReview: (payload: { booking_id: number; rating: number; comment?: string }) =>
     api.post(ENDPOINTS.REVIEWS, payload),
+};
+
+export const familyApi = {
+  getMembers: () => api.get<FamilyMember[]>("/api/family/members/"),
+  createMember: (payload: {
+    full_name: string;
+    phone: string;
+    relationship_type: "parent" | "child" | "spouse" | "other";
+    profile_type: "senior_citizen" | "child" | "women_safety" | "standard";
+    age?: number | null;
+    require_otp?: boolean;
+    auto_share_trip?: boolean;
+    women_driver_preferred?: boolean;
+    assistance_needed?: boolean;
+    max_fare_limit?: number | null;
+    notes?: string | null;
+  }) => api.post<FamilyMember>("/api/family/members/", payload),
+  deleteMember: (id: number) => api.delete(`/api/family/members/${id}/`),
+  getEmergencyContacts: () => api.get<EmergencyContact[]>("/api/family/emergency-contacts/"),
+  createEmergencyContact: (payload: {
+    name: string;
+    phone: string;
+    relationship: string;
+    is_primary: boolean;
+  }) => api.post<EmergencyContact>("/api/family/emergency-contacts/", payload),
+  deleteEmergencyContact: (id: number) => api.delete(`/api/family/emergency-contacts/${id}/`),
+  getFamilyRides: () => api.get<{ results: Booking[] }>("/api/family/rides/"),
+  triggerSos: (payload: {
+    booking_id?: number;
+    latitude?: number;
+    longitude?: number;
+    message?: string;
+  }) =>
+    api.post<{
+      alert_id: number;
+      status: string;
+      contacts_notified: number;
+      emergency_contacts: Array<{ id: number; name: string; phone: string; relationship: string }>;
+    }>("/api/family/sos/", payload),
 };

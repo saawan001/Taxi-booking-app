@@ -205,6 +205,13 @@ export function DriverActiveRideScreen() {
           Drop: {ride.dropoff_address}
         </Text>
         <Text style={styles.fare}>Fare: ₹{ride.final_fare.toFixed(0)}</Text>
+        {(ride.passenger_name || ride.women_driver_preferred || ride.senior_assistance_needed) && (
+          <Text style={[styles.addr, { color: COLORS.primary, fontWeight: "700" }]}>
+            {ride.passenger_name ? `Passenger: ${ride.passenger_name}${ride.passenger_phone ? ` (${ride.passenger_phone})` : ""}` : ""}
+            {ride.women_driver_preferred ? " · Women Safety Pref" : ""}
+            {ride.senior_assistance_needed ? " · Senior Assistance" : ""}
+          </Text>
+        )}
         {ride.shared_group && <SharedPoolCard group={ride.shared_group} />}
 
         {(ride.status === "accepted" || ride.status === "driver_assigned") && (

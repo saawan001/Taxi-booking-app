@@ -11,6 +11,7 @@ from app.core.websocket import ws_manager
 from app.models.booking import Booking
 from app.models.booking_rejection import BookingRejection
 from app.models.coupon import Coupon
+from app.models.family_member import FamilyMember
 from app.models.platform_setting import PlatformSetting
 from app.models.shared_ride_group import SharedRideGroup
 from app.models.user import User, UserRole
@@ -122,6 +123,13 @@ def serialize_booking(booking: Booking, viewer: Optional[User] = None) -> Dict[s
         "seats_booked": getattr(booking, "seats_booked", 1),
         "original_solo_fare": float(getattr(booking, "original_solo_fare", 0.0) or booking.final_fare or 0.0),
         "shared_group": shared_group_data,
+        "family_member_id": getattr(booking, "family_member_id", None),
+        "passenger_name": getattr(booking, "passenger_name", None),
+        "passenger_phone": getattr(booking, "passenger_phone", None),
+        "women_driver_preferred": bool(getattr(booking, "women_driver_preferred", False)),
+        "senior_assistance_needed": bool(getattr(booking, "senior_assistance_needed", False)),
+        "guardian_notes": getattr(booking, "guardian_notes", None),
+        "share_token": getattr(booking, "share_token", None),
         "created_at": booking.created_at,
         "updated_at": booking.updated_at,
     }
@@ -524,6 +532,31 @@ async def create_booking(
     seats_booked = int(getattr(payload, "seats_booked", 1) or 1)
     solo_fare = float(estimate["final_fare"])
 
+    family_member_id = getattr(payload, "family_member_id", None)
+    passenger_name = getattr(payload, "passenger_name", None)
+    passenger_phone = getattr(payload, "passenger_phone", None)
+    women_driver_preferred = bool(getattr(payload, "women_driver_preferred", False))
+    senior_assistance_needed = bool(getattr(payload, "senior_assistance_needed", False))
+    guardian_notes = getattr(payload, "guardian_notes", None)
+
+    if family_member_id:
+        member = db.get(FamilyMember, family_member_id)
+        if not member or member.owner_id != customer.id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Selected family profile was not found",
+            )
+        if member.max_fare_limit is not None and solo_fare > member.max_fare_limit:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Estimated fare (₹{solo_fare:.0f}) exceeds {member.full_name}'s guardian limit (₹{member.max_fare_limit:.0f})",
+            )
+        passenger_name = passenger_name or member.full_name
+        passenger_phone = passenger_phone or member.phone
+        women_driver_preferred = women_driver_preferred or member.women_driver_preferred
+        senior_assistance_needed = senior_assistance_needed or member.assistance_needed
+        guardian_notes = guardian_notes or member.notes
+
     booking = Booking(
         customer_id=customer.id,
         vehicle_category_id=db_category_id,
@@ -547,6 +580,13 @@ async def create_booking(
         is_shared=is_shared,
         fare_split_mode=split_mode,
         seats_booked=seats_booked,
+        family_member_id=family_member_id,
+        passenger_name=passenger_name.strip() if passenger_name else None,
+        passenger_phone=passenger_phone.strip() if passenger_phone else None,
+        women_driver_preferred=women_driver_preferred,
+        senior_assistance_needed=senior_assistance_needed,
+        guardian_notes=guardian_notes.strip() if guardian_notes else None,
+        share_token=secrets.token_urlsafe(16),
         status="searching",
         route_polyline=json.dumps(route["polyline"]),
     )

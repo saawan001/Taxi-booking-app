@@ -146,6 +146,13 @@ export interface Booking {
   seats_booked?: number;
   original_solo_fare?: number;
   shared_group?: SharedRideGroupSummary | null;
+  family_member_id?: number | null;
+  passenger_name?: string | null;
+  passenger_phone?: string | null;
+  women_driver_preferred?: boolean;
+  senior_assistance_needed?: boolean;
+  guardian_notes?: string | null;
+  share_token?: string | null;
   payment_status: string;
   preferred_payment_method?: string;
   is_scheduled?: boolean;
@@ -199,6 +206,31 @@ export interface AppNotification {
   reference_id?: string | null;
   is_read: boolean;
   created_at: string;
+}
+
+export interface FamilyMember {
+  id: number;
+  owner_id: number;
+  full_name: string;
+  phone: string;
+  relationship_type: "parent" | "child" | "spouse" | "other";
+  profile_type: "senior_citizen" | "child" | "women_safety" | "standard";
+  age?: number | null;
+  require_otp: boolean;
+  auto_share_trip: boolean;
+  women_driver_preferred: boolean;
+  assistance_needed: boolean;
+  max_fare_limit?: number | null;
+  notes?: string | null;
+}
+
+export interface EmergencyContact {
+  id: number;
+  user_id: number;
+  name: string;
+  phone: string;
+  relationship: string;
+  is_primary: boolean;
 }
 
 export interface SavedAddress {
