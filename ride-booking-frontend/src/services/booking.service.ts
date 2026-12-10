@@ -31,6 +31,7 @@ export interface CreateBookingPayload {
   is_shared?: boolean;
   fare_split_mode?: "equal" | "distance_proportional";
   seats_booked?: number;
+  preferred_driver_id?: number;
 }
 
 function normalizeCategoryId(id?: number | string): number | string | undefined {

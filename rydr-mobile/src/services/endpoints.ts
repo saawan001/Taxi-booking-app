@@ -225,6 +225,7 @@ export const bookingApi = {
     women_driver_preferred?: boolean;
     senior_assistance_needed?: boolean;
     guardian_notes?: string | null;
+    preferred_driver_id?: number | null;
   }) => api.post<Booking>(ENDPOINTS.BOOKINGS.LIST, payload),
 
   list: (params?: { status?: string; page?: number; limit?: number }) =>
@@ -262,6 +263,24 @@ export const driverApi = {
     api.get<{ results: Booking[]; count: number }>(ENDPOINTS.DRIVERS.BOOKINGS, { params }),
   updateLocation: (latitude: number, longitude: number) =>
     api.post(ENDPOINTS.DRIVERS.LOCATION, { latitude, longitude }),
+  getNearby: async (latitude: number, longitude: number, radius_km = 15) => {
+    const res = await api.get<{
+      count: number;
+      drivers: Array<{
+        id: number;
+        name: string;
+        latitude: number;
+        longitude: number;
+        distance_km: number;
+        eta_minutes: number;
+        rating: number;
+        completed_rides: number;
+        vehicle_model?: string | null;
+        vehicle_plate?: string | null;
+      }>;
+    }>("/api/drivers/nearby/", { params: { latitude, longitude, radius_km, limit: 15 } });
+    return res.data?.drivers ?? [];
+  },
 };
 
 export const paymentApi = {

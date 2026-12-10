@@ -479,6 +479,24 @@ def find_nearby_drivers(
     )
 
     candidates = db.scalars(stmt).all()
+    candidate_ids = [d.id for d in candidates]
+
+    completed_counts: Dict[int, int] = {}
+    vehicle_by_driver: Dict[int, Vehicle] = {}
+    if candidate_ids:
+        rows = db.execute(
+            select(Booking.driver_id, func.count(Booking.id))
+            .where(Booking.driver_id.in_(candidate_ids), Booking.status == "completed")
+            .group_by(Booking.driver_id)
+        ).all()
+        completed_counts = {int(did): int(cnt) for did, cnt in rows if did is not None}
+
+        vehicles = db.scalars(
+            select(Vehicle).where(Vehicle.driver_id.in_(candidate_ids), Vehicle.is_active.is_(True))
+        ).all()
+        for v in vehicles:
+            if v.driver_id not in vehicle_by_driver:
+                vehicle_by_driver[v.driver_id] = v
 
     nearby_list = []
     for d in candidates:
@@ -486,6 +504,10 @@ def find_nearby_drivers(
             latitude, longitude, d.current_latitude, d.current_longitude
         )
         if dist <= radius_km:
+            veh = vehicle_by_driver.get(d.id)
+            v_model = d.vehicle_model or (f"{veh.make} {veh.model}".strip() if veh else None) or "Standard Cab"
+            v_plate = d.vehicle_plate or (veh.license_plate if veh else None) or "Available"
+            eta_min = max(2, int(round(dist / 0.45)))
             nearby_list.append(
                 {
                     "id": d.id,
@@ -493,9 +515,11 @@ def find_nearby_drivers(
                     "latitude": d.current_latitude,
                     "longitude": d.current_longitude,
                     "distance_km": dist,
+                    "eta_minutes": eta_min,
                     "rating": d.rating,
-                    "vehicle_model": d.vehicle_model or "Standard Cab",
-                    "vehicle_plate": d.vehicle_plate or "Available",
+                    "completed_rides": completed_counts.get(d.id, 0),
+                    "vehicle_model": v_model,
+                    "vehicle_plate": v_plate,
                     "is_online": d.is_online,
                     "last_updated": d.last_location_updated_at,
                 }

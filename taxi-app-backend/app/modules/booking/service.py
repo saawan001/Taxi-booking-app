@@ -680,24 +680,46 @@ async def create_booking(
         notification_type="booking",
         reference_id=booking.id,
     )
+    preferred_driver_id = getattr(payload, "preferred_driver_id", None)
     notified_rider_ids: set[int] = set()
     if not joined_existing_driver:
-        for vehicle in eligible_vehicles:
-            if vehicle.driver_id in notified_rider_ids:
-                continue
-            notified_rider_ids.add(vehicle.driver_id)
+        if preferred_driver_id:
+            pref_driver = db.get(User, preferred_driver_id)
+            if not pref_driver or int(pref_driver.role) != int(UserRole.RIDER) or not pref_driver.is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Selected driver is not available",
+                )
+            notified_rider_ids.add(pref_driver.id)
             create_notification(
                 db,
-                user_id=vehicle.driver_id,
-                title="New Shared Ride Request" if is_shared else "New Ride Request",
+                user_id=pref_driver.id,
+                title="Direct Ride Request for You",
                 message=(
-                    f"{'Shared ' if is_shared else ''}Ride #{booking.id} needs a {category.category_name} "
+                    f"Passenger chose you directly for Ride #{booking.id} "
                     f"from {booking.pickup_address} to {booking.dropoff_address}. "
                     f"Estimated fare: {booking.final_fare:.2f} INR."
                 ),
                 notification_type="ride_request",
                 reference_id=booking.id,
             )
+        else:
+            for vehicle in eligible_vehicles:
+                if vehicle.driver_id in notified_rider_ids:
+                    continue
+                notified_rider_ids.add(vehicle.driver_id)
+                create_notification(
+                    db,
+                    user_id=vehicle.driver_id,
+                    title="New Shared Ride Request" if is_shared else "New Ride Request",
+                    message=(
+                        f"{'Shared ' if is_shared else ''}Ride #{booking.id} needs a {category.category_name} "
+                        f"from {booking.pickup_address} to {booking.dropoff_address}. "
+                        f"Estimated fare: {booking.final_fare:.2f} INR."
+                    ),
+                    notification_type="ride_request",
+                    reference_id=booking.id,
+                )
     db.commit()
     db.refresh(booking)
 

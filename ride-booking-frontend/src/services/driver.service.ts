@@ -206,4 +206,24 @@ export const driverService = {
     );
     return { ...res, data: unwrapData(res.data) };
   },
+
+  getNearby: async (latitude: number, longitude: number, radius_km = 15) => {
+    const res = await api.get<{
+      count: number;
+      drivers: Array<{
+        id: number;
+        name: string;
+        latitude: number;
+        longitude: number;
+        distance_km: number;
+        eta_minutes: number;
+        rating: number;
+        completed_rides: number;
+        vehicle_model?: string | null;
+        vehicle_plate?: string | null;
+        is_online: boolean;
+      }>;
+    }>("/api/drivers/nearby/", { params: { latitude, longitude, radius_km, limit: 15 } });
+    return res.data?.drivers ?? [];
+  },
 };

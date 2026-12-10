@@ -28,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { aiService } from "@/services/ai.service";
 import { bookingService } from "@/services/booking.service";
+import { driverService } from "@/services/driver.service";
 import { locationService } from "@/services/location.service";
 import { userService } from "@/services/user.service";
 import { vehicleService } from "@/services/vehicle.service";
@@ -113,6 +114,19 @@ export function BookRidePage() {
   const [seatsBooked, setSeatsBooked] = useState<number>(1);
   const [sharedPreview, setSharedPreview] = useState<SharedFarePreviewResponse | null>(null);
   const [loadingSharedPreview, setLoadingSharedPreview] = useState(false);
+  const [nearbyDrivers, setNearbyDrivers] = useState<
+    Array<{
+      id: number;
+      name: string;
+      distance_km: number;
+      eta_minutes: number;
+      rating: number;
+      completed_rides: number;
+      vehicle_model?: string | null;
+      vehicle_plate?: string | null;
+    }>
+  >([]);
+  const [selectedDriverId, setSelectedDriverId] = useState<number | null>(null);
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiPlanning, setAiPlanning] = useState(false);
   const [aiSummary, setAiSummary] = useState<{ text: string; withinBudget: boolean } | null>(null);
@@ -419,6 +433,26 @@ export function BookRidePage() {
   };
 
   useEffect(() => {
+    if (!pickup) {
+      setNearbyDrivers([]);
+      setSelectedDriverId(null);
+      return;
+    }
+    let cancelled = false;
+    driverService
+      .getNearby(pickup.latitude, pickup.longitude, 15)
+      .then((list) => {
+        if (!cancelled) setNearbyDrivers(list);
+      })
+      .catch(() => {
+        if (!cancelled) setNearbyDrivers([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pickup]);
+
+  useEffect(() => {
     if (!isShared || !pickup || !dropoff || !selectedCategory) {
       setSharedPreview(null);
       return;
@@ -507,6 +541,7 @@ export function BookRidePage() {
         is_shared: isShared,
         fare_split_mode: splitMode,
         seats_booked: isShared ? seatsBooked : 1,
+        preferred_driver_id: selectedDriverId ?? undefined,
       });
 
       setStoredCustomerActiveBooking(res.data);
@@ -979,6 +1014,58 @@ export function BookRidePage() {
                         Coupon applied: -{formatCurrency(estimate?.discount ?? estimate?.discount_amount ?? 0)}
                       </p>
                     ) : null}
+
+                    {/* Choose Nearby Driver (Optional) */}
+                    {nearbyDrivers.length > 0 && (
+                      <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-zinc-200">
+                            Choose Driver ({nearbyDrivers.length} nearby)
+                          </span>
+                          {selectedDriverId && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedDriverId(null)}
+                              className="cursor-pointer text-[11px] font-semibold text-[#FACC15]"
+                            >
+                              Auto-match instead
+                            </button>
+                          )}
+                        </div>
+                        <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
+                          {nearbyDrivers.map((d) => {
+                            const active = selectedDriverId === d.id;
+                            return (
+                              <button
+                                key={d.id}
+                                type="button"
+                                onClick={() => setSelectedDriverId(active ? null : d.id)}
+                                className={cn(
+                                  "flex w-full cursor-pointer items-center justify-between rounded-lg border px-2.5 py-2 text-left text-xs transition-colors",
+                                  active
+                                    ? "border-[#FACC15] bg-[#FACC15]/15"
+                                    : "border-white/10 bg-zinc-950/50 hover:border-white/25"
+                                )}
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate font-semibold text-white">
+                                    {d.name} · ★ {d.rating.toFixed(1)}
+                                  </p>
+                                  <p className="truncate text-[11px] text-zinc-400">
+                                    {d.vehicle_model || "Cab"} ({d.vehicle_plate || "Verified"}) ·{" "}
+                                    {d.completed_rides} rides
+                                  </p>
+                                </div>
+                                <div className="ml-2 shrink-0 text-right">
+                                  <p className="font-bold text-[#FACC15]">{d.eta_minutes} min</p>
+                                  <p className="text-[10px] text-zinc-400">{d.distance_km.toFixed(1)} km</p>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Shared Ride / Fare Splitting */}
                     <div className="space-y-2.5 rounded-xl border border-white/10 bg-white/[0.03] p-3">

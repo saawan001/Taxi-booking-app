@@ -18,7 +18,7 @@ import { NativeRideMap } from "../../components/NativeRideMap";
 import { COLORS, RADIUS, SPACING } from "../../constants/theme";
 import { useKeyboardInset } from "../../hooks/useKeyboardInset";
 import { getApiErrorMessage } from "../../services/api";
-import { bookingApi, familyApi, locationApi, userApi } from "../../services/endpoints";
+import { bookingApi, driverApi, familyApi, locationApi, userApi } from "../../services/endpoints";
 import { playNotificationTone } from "../../services/notificationSound";
 import { useAuthStore } from "../../store/authStore";
 import { useBookingStore } from "../../store/bookingStore";
@@ -75,6 +75,39 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
   const [savedPlaces, setSavedPlaces] = useState<SavedAddress[]>([]);
   const [womenDriverPref, setWomenDriverPref] = useState(false);
   const [seniorAssist, setSeniorAssist] = useState(false);
+  const [nearbyDrivers, setNearbyDrivers] = useState<
+    Array<{
+      id: number;
+      name: string;
+      distance_km: number;
+      eta_minutes: number;
+      rating: number;
+      completed_rides: number;
+      vehicle_model?: string | null;
+      vehicle_plate?: string | null;
+    }>
+  >([]);
+  const [selectedDriverId, setSelectedDriverId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!pickup) {
+      setNearbyDrivers([]);
+      setSelectedDriverId(null);
+      return;
+    }
+    let cancelled = false;
+    driverApi
+      .getNearby(pickup.latitude, pickup.longitude, 15)
+      .then((list) => {
+        if (!cancelled) setNearbyDrivers(list);
+      })
+      .catch(() => {
+        if (!cancelled) setNearbyDrivers([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pickup]);
 
   useEffect(() => {
     if (isGuest) return;
@@ -333,6 +366,7 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
         passenger_phone: selectedFamilyMember?.phone ?? null,
         women_driver_preferred: womenDriverPref,
         senior_assistance_needed: seniorAssist,
+        preferred_driver_id: selectedDriverId,
       });
       resetDraft();
       void playNotificationTone("booking_confirmed");
@@ -573,6 +607,54 @@ export function PassengerBookScreen({ onBookingCreated }: PassengerBookScreenPro
                   );
                 })}
               </ScrollView>
+
+              {nearbyDrivers.length > 0 && (
+                <View style={styles.driverSection}>
+                  <View style={styles.shareHeaderRow}>
+                    <Text style={styles.shareTitle}>
+                      Choose Driver ({nearbyDrivers.length} nearby)
+                    </Text>
+                    {selectedDriverId !== null && (
+                      <TouchableOpacity onPress={() => setSelectedDriverId(null)}>
+                        <Text style={styles.autoMatchText}>Auto-Match</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    {nearbyDrivers.map((d) => {
+                      const active = selectedDriverId === d.id;
+                      return (
+                        <TouchableOpacity
+                          key={d.id}
+                          style={[styles.driverCard, active && styles.driverCardActive]}
+                          onPress={() => setSelectedDriverId(active ? null : d.id)}
+                        >
+                          <Text
+                            style={[styles.driverName, active && { color: COLORS.primaryText }]}
+                            numberOfLines={1}
+                          >
+                            {d.name} · ★ {d.rating.toFixed(1)}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.driverMeta,
+                              active && { color: "rgba(9,9,11,0.8)" },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {d.vehicle_model || "Cab"} · {d.completed_rides} rides
+                          </Text>
+                          <Text
+                            style={[styles.driverEta, active && { color: COLORS.primaryText }]}
+                          >
+                            {d.eta_minutes} min away · {d.distance_km.toFixed(1)} km
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              )}
 
               <View style={styles.shareCard}>
                 <View style={styles.shareHeaderRow}>
@@ -978,4 +1060,20 @@ const styles = StyleSheet.create({
   },
   safetyChipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
   safetyChipText: { color: COLORS.text, fontSize: 11, fontWeight: "700" },
+  driverSection: { marginTop: 12, gap: 6 },
+  autoMatchText: { color: COLORS.primary, fontSize: 11, fontWeight: "700" },
+  driverCard: {
+    width: 168,
+    padding: 10,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginRight: 8,
+    gap: 3,
+  },
+  driverCardActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  driverName: { color: COLORS.text, fontSize: 12, fontWeight: "800" },
+  driverMeta: { color: COLORS.textMuted, fontSize: 11 },
+  driverEta: { color: COLORS.primary, fontSize: 11, fontWeight: "700", marginTop: 2 },
 });

@@ -26,7 +26,9 @@ class NearbyDriverInfo(BaseModel):
     latitude: float
     longitude: float
     distance_km: float
+    eta_minutes: int = 5
     rating: float
+    completed_rides: int = 0
     vehicle_model: Optional[str] = None
     vehicle_plate: Optional[str] = None
     is_online: bool

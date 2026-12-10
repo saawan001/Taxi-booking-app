@@ -68,6 +68,7 @@ class BookingCreateRequest(BaseModel):
     women_driver_preferred: bool = False
     senior_assistance_needed: bool = False
     guardian_notes: Optional[str] = Field(default=None, max_length=300)
+    preferred_driver_id: Optional[int] = Field(default=None, ge=1)
 
 
 class SharedPassengerManifestItem(BaseModel):
@@ -164,6 +165,7 @@ class BookingResponse(BaseModel):
     women_driver_preferred: bool = False
     senior_assistance_needed: bool = False
     guardian_notes: Optional[str] = Field(default=None, max_length=300)
+    preferred_driver_id: Optional[int] = Field(default=None, ge=1)
 
 
 class SharedPassengerManifestItem(BaseModel):
