@@ -13,6 +13,8 @@ export interface FamilyMember {
   auto_share_trip: boolean;
   women_driver_preferred: boolean;
   assistance_needed: boolean;
+  senior_assistance_needed?:any;
+  relation?:any;
   max_fare_limit?: number | null;
   notes?: string | null;
 }
@@ -38,6 +40,7 @@ export const familyService = {
     auto_share_trip?: boolean;
     women_driver_preferred?: boolean;
     assistance_needed?: boolean;
+    senior_assistance_needed?:any;
     max_fare_limit?: number | null;
     notes?: string | null;
   }) => api.post<FamilyMember>("/api/family/members/", payload),
