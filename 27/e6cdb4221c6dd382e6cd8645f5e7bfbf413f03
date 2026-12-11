@@ -1,0 +1,14 @@
+ride-booking-frontend/src/services/family.service.ts
+  h_0a56c4a1d2a3bb 16-17,43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "27e6cdb4221c6dd382e6cd8645f5e7bfbf413f03",
+  "prompts": {},
+  "humans": {
+    "h_0a56c4a1d2a3bb": {
+      "author": "saawan001 <kumarsaawan@seasiaconnect.com>"
+    }
+  }
+}
