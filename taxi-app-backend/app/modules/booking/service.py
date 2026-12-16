@@ -1,4 +1,4 @@
-import json
+​import json
 import secrets
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -67,6 +67,10 @@ ALLOWED_BOOKING_TRANSITIONS = {
     "cancelled": set(),
 }
 
+# While a ride is active, the assigned driver may see the passenger's contact details
+# (so the driver can call the passenger). Hidden again once the ride ends.
+CONTACT_VISIBLE_STATUSES = {"accepted", "driver_assigned", "arrived", "in_progress"}
+
 
 def _generate_ride_otp() -> str:
     return f"{secrets.randbelow(9000) + 1000}"
@@ -79,6 +83,29 @@ def serialize_booking(booking: Booking, viewer: Optional[User] = None) -> Dict[s
         if int(viewer.role) == int(UserRole.ADMIN) or booking.customer_id == viewer.id:
             can_view_otp = True
 
+    # Passenger contact details: ONLY for the driver assigned to this booking, and only
+    # while the ride is active. Keys are omitted (not set to None) for every other viewer,
+    # so public WebSocket payloads never carry them and never overwrite a client's copy.
+    contact_fields: Dict[str, Any] = {}
+    if (
+        viewer is not None
+        and int(viewer.role) == int(UserRole.RIDER)
+        and booking.driver_id is not None
+        and booking.driver_id == viewer.id
+        and booking.status in CONTACT_VISIBLE_STATUSES
+    ):
+        customer = booking.customer
+        customer_full_name = None
+        if customer is not None:
+            customer_full_name = (
+                customer.full_name or f"{customer.first_name} {customer.last_name}".strip()
+            )
+        contact_fields = {
+            "customer_name": getattr(booking, "passenger_name", None) or customer_full_name,
+            "customer_phone": getattr(booking, "passenger_phone", None)
+            or (customer.phone if customer is not None else None),
+        }
+
     cat_name = booking.vehicle_category.category_name if booking.vehicle_category else None
     is_shared = bool(getattr(booking, "is_shared", False))
     shared_group_id = getattr(booking, "shared_group_id", None)
@@ -88,7 +115,7 @@ def serialize_booking(booking: Booking, viewer: Optional[User] = None) -> Dict[s
         if db_sess is not None:
             shared_group_data = shared_service.serialize_shared_group(db_sess, shared_group_id)
 
-    return {
+    result = {
         "id": booking.id,
         "customer_id": booking.customer_id,
         "driver_id": booking.driver_id,
@@ -133,6 +160,8 @@ def serialize_booking(booking: Booking, viewer: Optional[User] = None) -> Dict[s
         "created_at": booking.created_at,
         "updated_at": booking.updated_at,
     }
+    result.update(contact_fields)
+    return result
 
 
 async def preview_shared_fare(
