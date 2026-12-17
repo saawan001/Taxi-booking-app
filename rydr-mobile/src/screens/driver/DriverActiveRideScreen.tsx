@@ -136,6 +136,19 @@ export function DriverActiveRideScreen() {
     void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`);
   };
 
+  const callPassenger = async () => {
+    const raw = ride?.customer_phone || ride?.passenger_phone;
+    if (!raw) return;
+    // Keep digits and a leading "+", drop spaces/dashes/brackets so the dialer accepts it.
+    const phone = raw.replace(/[^\d+]/g, "");
+    if (!phone) return;
+    try {
+      await Linking.openURL(`tel:${phone}`);
+    } catch {
+      Alert.alert("Unable to place call", "This device could not open the phone dialer.");
+    }
+  };
+
   if (loading) {
     return (
       <SafeAreaView style={styles.center}>
@@ -156,6 +169,8 @@ export function DriverActiveRideScreen() {
       </SafeAreaView>
     );
   }
+
+  const passengerPhone = ride.customer_phone || ride.passenger_phone || null;
 
   const sheetMaxHeight = isKeyboardVisible
     ? Math.max(240, windowHeight * 0.6)
@@ -211,6 +226,20 @@ export function DriverActiveRideScreen() {
             {ride.women_driver_preferred ? " · Women Safety Pref" : ""}
             {ride.senior_assistance_needed ? " · Senior Assistance" : ""}
           </Text>
+        )}
+        {passengerPhone && (
+          <TouchableOpacity style={styles.callRow} onPress={() => void callPassenger()} activeOpacity={0.8}>
+            <View style={styles.callIcon}>
+              <Ionicons name="call" size={18} color={COLORS.primaryText} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.callLabel}>Call passenger</Text>
+              <Text style={styles.callSub} numberOfLines={1}>
+                {ride.customer_name || ride.passenger_name || "Passenger"}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={COLORS.textDim} />
+          </TouchableOpacity>
         )}
         {ride.shared_group && <SharedPoolCard group={ride.shared_group} />}
 
@@ -334,6 +363,27 @@ const styles = StyleSheet.create({
   title: { color: COLORS.text, fontSize: 18, fontWeight: "800" },
   addr: { color: COLORS.textMuted, fontSize: 13 },
   fare: { color: COLORS.primary, fontSize: 16, fontWeight: "900", marginTop: 2 },
+  callRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 8,
+    padding: 10,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  callIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  callLabel: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
+  callSub: { color: COLORS.textMuted, fontSize: 12, marginTop: 1 },
   actionBtn: {
     marginTop: 10,
     height: 48,

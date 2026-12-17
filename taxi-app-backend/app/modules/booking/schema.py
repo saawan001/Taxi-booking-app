@@ -167,82 +167,22 @@ class BookingResponse(BaseModel):
     guardian_notes: Optional[str] = Field(default=None, max_length=300)
     preferred_driver_id: Optional[int] = Field(default=None, ge=1)
 
-
-class SharedPassengerManifestItem(BaseModel):
-    booking_id: int
-    customer_id: int
-    passenger_name: str
-    passenger_phone: Optional[str] = None
-    pickup_address: str
-    pickup_latitude: float
-    pickup_longitude: float
-    dropoff_address: str
-    dropoff_latitude: float
-    dropoff_longitude: float
-    distance_km: float
-    seats_booked: int
-    original_solo_fare: float
-    final_fare: float
-    savings: float
-    status: str
-    payment_status: str
-
-
-class SharedRideGroupSummary(BaseModel):
-    id: int
-    driver_id: Optional[int] = None
-    vehicle_category_id: Optional[int] = None
-    max_seats: int
-    seats_occupied: int
-    split_mode: str
-    total_pool_fare: float
-    status: str
-    passenger_count: int
-    passengers: List[SharedPassengerManifestItem] = []
-
-
-class SharedFarePreviewRequest(BaseModel):
-    pickup_latitude: float = Field(..., ge=-90.0, le=90.0)
-    pickup_longitude: float = Field(..., ge=-180.0, le=180.0)
-    dropoff_latitude: float = Field(..., ge=-90.0, le=90.0)
-    dropoff_longitude: float = Field(..., ge=-180.0, le=180.0)
-    vehicle_category_id: Union[int, str] = Field(default=1)
-    coupon_code: Optional[str] = None
-    split_mode: str = Field(default="equal", pattern="^(equal|distance_proportional)$")
-    seats_booked: int = Field(default=1, ge=1, le=4)
-
-
-class SharedFarePreviewResponse(BaseModel):
-    solo_fare: float
-    estimated_shared_fare: float
-    estimated_pool_total: float
-    estimated_savings: float
-    savings_percent: float
-    split_mode: str
-    assumed_riders: int
-    distance_km: float
-    matching_pool_found: bool = False
-    matching_group_id: Optional[int] = None
-    current_pool_riders: int = 0
+    # Fields the API actually returns (restored; they had been swallowed by a duplicated block)
     cancellation_fee: float = 0.0
     cancellation_reason: Optional[str] = None
-    is_shared: bool = False
     shared_group_id: Optional[int] = None
-    fare_split_mode: str = "equal"
-    seats_booked: int = 1
     original_solo_fare: float = 0.0
     shared_group: Optional[SharedRideGroupSummary] = None
-    family_member_id: Optional[int] = None
-    passenger_name: Optional[str] = None
-    passenger_phone: Optional[str] = None
-    women_driver_preferred: bool = False
-    senior_assistance_needed: bool = False
-    guardian_notes: Optional[str] = None
     share_token: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 
+    # Passenger contact for the assigned driver only (filled by serialize_booking, else None)
+    customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+
     model_config = ConfigDict(from_attributes=True)
+
 
 
 class PaginatedBookingsResponse(BaseModel):

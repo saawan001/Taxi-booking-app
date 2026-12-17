@@ -149,6 +149,9 @@ export interface Booking {
   family_member_id?: number | null;
   passenger_name?: string | null;
   passenger_phone?: string | null;
+  /** Only sent to the assigned driver while the ride is active. */
+  customer_name?: string | null;
+  customer_phone?: string | null;
   women_driver_preferred?: boolean;
   senior_assistance_needed?: boolean;
   guardian_notes?: string | null;
